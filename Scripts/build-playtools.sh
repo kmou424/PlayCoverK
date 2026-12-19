@@ -17,7 +17,7 @@ printf '%s  %s\n' "$archive_sha256" "$archive" | shasum -a 256 -c -
 tar -xzf "$archive" -C "$work"
 source="$work/PlayTools-$revision"
 patch_dir="$scripts/PlayTools"
-patches=(playchain.patch unity-fps.patch webview-identity.patch paths-isolation.patch)
+patches=(playchain.patch unity-fps.patch webview-identity.patch paths-isolation.patch maatools.patch)
 for patch in "${patches[@]}"; do
     git -C "$source" apply "$patch_dir/$patch"
 done
@@ -46,6 +46,7 @@ ditto "$products/Release/AKInterface.bundle" "$framework/PlugIns/AKInterface.bun
 {
     printf 'PlayTools revision %s\n' "$revision"
     printf 'Upstream archive SHA-256 %s\n' "$archive_sha256"
+    printf 'MaaTools protocol source: https://github.com/hguandl/PlayTools/tree/6497f811768f7d5780e32c137a6e1162f7b6b4b6 (AGPL-3.0)\n'
     (cd "$patch_dir" && shasum -a 256 "${patches[@]}" swiftpm-lock.json)
     (cd "$framework" && shasum -a 256 PlayToolsK PlugIns/AKInterface.bundle/Contents/MacOS/AKInterface)
 } > "$work/PlayTools-build.txt"

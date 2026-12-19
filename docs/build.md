@@ -1,6 +1,6 @@
 # Build PlayCoverK with PlayToolsK
 
-Use Apple Silicon and Xcode with the macOS and iOS SDKs. The `PlayCover` scheme builds the `PlayCoverK` target and its PlayToolsK dependency from the pinned upstream `v4.0.0-prerelease` revision. It applies the [PlayChain](../Scripts/PlayTools/playchain.patch), [Unity FPS](../Scripts/PlayTools/unity-fps.patch), [WebView identity](../Scripts/PlayTools/webview-identity.patch) and [path isolation](../Scripts/PlayTools/paths-isolation.patch) patches in that order. Its output is embedded using the existing Mac Catalyst conversion and macOS framework layout. The Release and Nightly Fastlane lanes use the same Xcode phases. The project and patches retain their upstream GPLv3 terms and attribution. [PlayCover license](../LICENSE) · [PlayTools license](https://github.com/PlayCover/PlayTools/blob/e222ce0e75ad8f89d6f6372ae7bea7a3741cdbbd/LICENSE)
+Use Apple Silicon and Xcode with the macOS and iOS SDKs. The `PlayCover` scheme builds the `PlayCoverK` target and its PlayToolsK dependency from the pinned upstream `v4.0.0-prerelease` revision. It applies the [PlayChain](../Scripts/PlayTools/playchain.patch), [Unity FPS](../Scripts/PlayTools/unity-fps.patch), [WebView identity](../Scripts/PlayTools/webview-identity.patch), [path isolation](../Scripts/PlayTools/paths-isolation.patch) and [MaaTools](../Scripts/PlayTools/maatools.patch) patches in that order. Its output is embedded using the existing Mac Catalyst conversion and macOS framework layout. The Release and Nightly Fastlane lanes use the same Xcode phases. The project and patches retain their upstream GPLv3 and AGPLv3 terms and attribution. [PlayCover license](../LICENSE) · [PlayTools license](https://github.com/PlayCover/PlayTools/blob/e222ce0e75ad8f89d6f6372ae7bea7a3741cdbbd/LICENSE) · [MaaTools source license](https://github.com/hguandl/PlayTools/blob/6497f811768f7d5780e32c137a6e1162f7b6b4b6/LICENSE)
 
 From the repository root, build an unsigned app for isolated inspection. `FASTLANE=1` skips the project’s SwiftLint phase. Leave it unset for a normal Xcode build with SwiftLint available.
 
@@ -14,6 +14,8 @@ xcodebuild -project PlayCover.xcodeproj -scheme PlayCover \
 ```
 
 The app is at `build/PlayCoverK/Build/Products/Release/PlayCoverK.app`. Look for `PlayToolsK.framework` in `Contents/Frameworks` and `PlayTools-build.txt` under the target intermediates. The latter lists source, patch, dependency lock and input binary hashes before the embedding phase performs the existing Mach-O platform conversion. The shared install target uses `~/Library/Frameworks/PlayToolsK.framework/PlayToolsK`. The upstream Sparkle updater and feed have been removed. The launcher uses its own bundle identifier and container. See [migration](migration.md) for the separately approved offline move.
+
+Reinject PlayToolsK into previously installed games to replace their per-game `AKInterface.bundle` before using MaaTools.
 
 ## Package an app for local testing
 

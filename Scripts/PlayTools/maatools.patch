@@ -1,0 +1,541 @@
+--- a/AKPlugin.swift
++++ b/AKPlugin.swift
+@@ -8,6 +8,8 @@
+ import AppKit
+ import CoreGraphics
+ import Foundation
++import OSLog
++import ScreenCaptureKit
+ 
+ // Add a lightweight struct so we can decode only the flag we care about
+ private struct AKAppSettingsData: Codable {
+@@ -18,7 +20,9 @@
+     var resizableAspectRatioHeight: Int?
+ }
+ 
+-class AKPlugin: NSObject, Plugin {
++class AKPlugin: NSObject, MaaToolsPlugin {
++    var sckAvailable = false
++
+     required override init() {
+         super.init()
+         if let window = NSApplication.shared.windows.first {
+@@ -96,6 +100,61 @@
+         NSApplication.shared.windows.first!.styleMask.contains(.fullScreen)
+     }
+ 
++    // MaaTools capture bridge adapted from hguandl/PlayTools (AGPL-3.0).
++    private let logger = Logger(subsystem: "PlayToolsK", category: "MaaTools")
++
++    @MainActor var windowTitle: String? {
++        get { NSApplication.shared.windows.first?.title }
++        set {
++            if let newValue { NSApplication.shared.windows.first?.title = newValue }
++        }
++    }
++
++    @MainActor var windowContentRect: CGRect {
++        guard let window = NSApplication.shared.windows.first else { return .zero }
++        return window.contentRect(forFrameRect: window.frame)
++    }
++
++    @MainActor func windowImage() async -> CGImage? {
++        guard let window = NSApplication.shared.windows.first,
++              let windowID = CGWindowID(exactly: window.windowNumber), windowID != 0 else { return nil }
++        let size = window.contentRect(forFrameRect: window.frame).size
++        if #available(macOS 14.4, *), sckAvailable {
++            do {
++                let content = try await SCShareableContent.currentProcess
++                guard let window = content.windows.first(where: { $0.windowID == windowID }) else { return nil }
++                let filter = SCContentFilter(desktopIndependentWindow: window)
++                let info = SCShareableContent.info(for: filter)
++                guard size.width > 0, size.height > 0, size.height <= info.contentRect.height else { return nil }
++                let config = SCStreamConfiguration()
++                let scale = CGFloat(info.pointPixelScale)
++                config.width = max(1, Int(ceil(size.width * scale)))
++                config.height = max(1, Int(ceil(size.height * scale)))
++                config.sourceRect.origin.y += info.contentRect.height - size.height
++                config.sourceRect.size = size
++                config.pixelFormat = kCVPixelFormatType_32BGRA
++                config.colorSpaceName = CGColorSpace.sRGB
++                config.showsCursor = false
++                config.shouldBeOpaque = true
++                config.ignoreShadowsSingleWindow = true
++                config.ignoreGlobalClipSingleWindow = true
++                config.captureResolution = .best
++                return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
++            } catch {
++                logger.error("Current-process capture failed: \(error)")
++                return nil
++            }
++        }
++        guard let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[CFString: Any]],
++              let entry = info.first(where: { ($0[kCGWindowNumber] as? NSNumber)?.uint32Value == windowID }),
++              let bounds = entry[kCGWindowBounds] as? NSDictionary,
++              var rect = CGRect(dictionaryRepresentation: bounds), size.height <= rect.height else { return nil }
++        rect.origin.y += rect.height - size.height
++        rect.size = size
++        return CGWindowListCreateImage(rect, .optionIncludingWindow, windowID,
++                                       [.bestResolution, .boundsIgnoreFraming, .shouldBeOpaque])
++    }
++
+     var cmdPressed: Bool = false
+     var cursorHideLevel = 0
+     func hideCursor() {
+@@ -304,7 +363,7 @@
+ 
+     fileprivate static var akAppSettingsData: AKAppSettingsData? = {
+         let bundleIdentifier = Bundle.main.bundleIdentifier ?? ""
+-        let settingsURL = URL(fileURLWithPath: "/Users/\(NSUserName())/Library/Containers/io.playcover.PlayCover")
++        let settingsURL = URL(fileURLWithPath: "/Users/\(NSUserName())/Library/Containers/moe.kmou424.PlayCoverK")
+             .appendingPathComponent("App Settings")
+             .appendingPathComponent("\(bundleIdentifier).plist")
+         guard let data = try? Data(contentsOf: settingsURL),
+--- a/Plugin.swift
++++ b/Plugin.swift
+@@ -6,6 +6,7 @@
+ //
+ 
+ import Foundation
++import CoreGraphics
+ 
+ @objc(Plugin)
+ public protocol Plugin: NSObjectProtocol {
+@@ -32,3 +33,12 @@
+     func urlForApplicationWithBundleIdentifier(_ value: String) -> URL?
+     func setMenuBarVisible(_ value: Bool)
+ }
++
++// Older games can still load their previously copied AKInterface bundle through Plugin.
++@objc(MaaToolsPlugin)
++public protocol MaaToolsPlugin: Plugin {
++    var sckAvailable: Bool { get set }
++    @MainActor var windowTitle: String? { get set }
++    @MainActor func windowImage() async -> CGImage?
++    @MainActor var windowContentRect: CGRect { get }
++}
+--- a/PlayTools/PlayCover.swift
++++ b/PlayTools/PlayCover.swift
+@@ -18,6 +18,9 @@
+         PlayScreen.shared.initialize()
+         PlayInput.shared.initialize()
+         DiscordIPC.shared.initialize()
++        if PlaySettings.shared.maaTools {
++            DispatchQueue.main.async { MaaTools.shared.initialize() }
++        }
+ 
+         if PlaySettings.shared.rootWorkDir {
+             // Change the working directory to / just like iOS
+--- a/PlayTools/PlaySettings.swift
++++ b/PlayTools/PlaySettings.swift
+@@ -101,6 +101,10 @@
+ 
+     @objc lazy var ignoreUnityKeyboardInitializationError = settingsData.ignoreUnityKeyboardInitializationError
+ 
++    lazy var maaTools = settingsData.maaTools ?? false
++    lazy var maaToolsBindHost = settingsData.maaToolsBindHost ?? "127.0.0.1"
++    lazy var maaToolsPort = settingsData.maaToolsPort ?? 1717
++
+     @objc lazy var unityFPSUnlock = (settingsData.unityFPSUnlock ?? false)
+         && (settingsData.unityFPSUnlockRiskAccepted ?? false)
+ 
+@@ -206,4 +210,7 @@
+     var unityFPSUnlock: Bool? = false
+     var unityFPSUnlockTarget: Int? = 120
+     var unityFPSUnlockRiskAccepted: Bool? = false
++    var maaTools: Bool? = false
++    var maaToolsBindHost: String? = "127.0.0.1"
++    var maaToolsPort: Int? = 1717
+ }
+--- a/PlayTools/Utils/AKPluginLoader.swift
++++ b/PlayTools/Utils/AKPluginLoader.swift
+@@ -27,6 +27,10 @@
+         guard let pluginClass = bundle.principalClass as? Plugin.Type else { return nil }
+ 
+         // 4. Create an instance of the plugin class
+-        return pluginClass.init()
++        let plugin = pluginClass.init()
++        if #available(iOS 18.2, *), let maaToolsPlugin = plugin as? MaaToolsPlugin {
++            maaToolsPlugin.sckAvailable = true
++        }
++        return plugin
+     }
+ }
+--- a/PlayTools.xcodeproj/project.pbxproj
++++ b/PlayTools.xcodeproj/project.pbxproj
+@@ -12,6 +12,7 @@
+ 		6E76639C28D0FAE700DE4AF9 /* Plugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E76639A28D0FAE700DE4AF9 /* Plugin.swift */; };
+ 		6E7663A128D0FB5300DE4AF9 /* AKPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E7663A028D0FB5300DE4AF9 /* AKPlugin.swift */; };
+ 		6E7663A528D0FEBE00DE4AF9 /* AKPluginLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E7663A428D0FEBE00DE4AF9 /* AKPluginLoader.swift */; };
++		83B1FB7129C9AB94003BBBD4 /* MaaTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83B1FB7029C9AB94003BBBD4 /* MaaTools.swift */; };
+ 		955A3F48AFD07B6583BFEFC3 /* UserPluginLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F0487A0C752EE4930AF0AB /* UserPluginLoader.swift */; };
+ 		6E84A14528D0F94E00BF7495 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA818CBA287ABFD5000BEE9D /* UIKit.framework */; };
+ 		6E84A15028D0F97500BF7495 /* AKInterface.bundle in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 6E84A14C28D0F96D00BF7495 /* AKInterface.bundle */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+@@ -110,6 +111,7 @@
+ 		6E76639A28D0FAE700DE4AF9 /* Plugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plugin.swift; sourceTree = "<group>"; };
+ 		6E7663A028D0FB5300DE4AF9 /* AKPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AKPlugin.swift; sourceTree = "<group>"; };
+ 		6E7663A428D0FEBE00DE4AF9 /* AKPluginLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AKPluginLoader.swift; sourceTree = "<group>"; };
++		83B1FB7029C9AB94003BBBD4 /* MaaTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaaTools.swift; sourceTree = "<group>"; };
+ 		65F0487A0C752EE4930AF0AB /* UserPluginLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPluginLoader.swift; sourceTree = "<group>"; };
+ 		6E84A14C28D0F96D00BF7495 /* AKInterface.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AKInterface.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
+ 		951D8276299D097C00D35B20 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Playtools.strings; sourceTree = "<group>"; };
+@@ -485,6 +487,7 @@
+ 				AA719797287A481500623C15 /* PlayInfo.swift */,
+ 				AA719798287A481500623C15 /* Toast.swift */,
+ 				6E7663A428D0FEBE00DE4AF9 /* AKPluginLoader.swift */,
++				83B1FB7029C9AB94003BBBD4 /* MaaTools.swift */,
+ 				65F0487A0C752EE4930AF0AB /* UserPluginLoader.swift */,
+ 				B46C02C62C634AB5007637AB /* BatteryLevel.m */,
+ 				B46C02C82C634C60007637AB /* BatteryLevel.h */,
+@@ -744,6 +747,7 @@
+ 				D04B12CA2EF6F3DD008FEC14 /* MediaVolume.m in Sources */,
+ 				954389C82B392D5300B063BB /* Button.swift in Sources */,
+ 				6E7663A528D0FEBE00DE4AF9 /* AKPluginLoader.swift in Sources */,
++				83B1FB7129C9AB94003BBBD4 /* MaaTools.swift in Sources */,
+ 				955A3F48AFD07B6583BFEFC3 /* UserPluginLoader.swift in Sources */,
+ 				9562D16F2AB50D34002C329D /* ActionDispatcher.swift in Sources */,
+ 				2847AE48298EFC0F00B0F983 /* PlayScreen.swift in Sources */,
+--- /dev/null
++++ b/PlayTools/Utils/MaaTools.swift
+@@ -0,0 +1,341 @@
++// MaaTools protocol v4, adapted from hguandl/PlayTools (6497f811).
++// Original MaaTools.swift created by hguandl on 21/3/2023.
++// SPDX-License-Identifier: AGPL-3.0-only
++
++import Accelerate
++import Darwin
++import Foundation
++import Network
++import OSLog
++import UIKit
++
++private enum MaaToolsError: Error {
++    case invalidMessage
++}
++
++// Keep endpoint validation independent of UIKit so it can also be exercised in a fixture.
++struct MaaToolsEndpoint {
++    let host: String
++    let port: Int
++
++    static func isLoopback(_ host: String) -> Bool {
++        // Darwin's inet_pton accepts IPv6 scope suffixes. Require a bare literal.
++        guard !host.utf8.contains(0), !host.contains("%") else { return false }
++        var ipv4 = in_addr()
++        if inet_pton(AF_INET, host, &ipv4) == 1 {
++            return ipv4.s_addr.bigEndian >> 24 == 127
++        }
++        var ipv6 = in6_addr()
++        guard inet_pton(AF_INET6, host, &ipv6) == 1 else { return false }
++        return withUnsafeBytes(of: &ipv6) { bytes in
++            bytes.dropLast().allSatisfy { $0 == 0 } && bytes.last == 1
++        }
++    }
++
++    init(host: String, port: Int, logger: Logger) {
++        if Self.isLoopback(host) {
++            self.host = host
++        } else {
++            self.host = "127.0.0.1"
++            logger.warning("Invalid or non-loopback bind IP; using 127.0.0.1")
++        }
++        if (1...65535).contains(port) {
++            self.port = port
++        } else {
++            self.port = 1717
++            logger.warning("Invalid port; using 1717")
++        }
++    }
++}
++
++@MainActor final class MaaToolsServer {
++    private let logger = Logger(subsystem: "PlayToolsK", category: "MaaTools")
++    private let queue = DispatchQueue(label: "PlayToolsK.MaaTools")
++    private var listener: NWListener?
++    private var connection: NWConnection?
++
++    func start(host: String, port: Int, onReady: @escaping (String) -> Void,
++               onDisconnect: @escaping () -> Void,
++               handle: @escaping (Data, NWConnection) async throws -> Void) {
++        guard listener == nil else { return }
++        let endpoint = MaaToolsEndpoint(host: host, port: port, logger: logger)
++        let parameters = NWParameters.tcp
++        parameters.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(endpoint.host),
++                                                      port: NWEndpoint.Port(rawValue: UInt16(endpoint.port))!)
++        let listener: NWListener
++        do {
++            listener = try NWListener(using: parameters)
++        } catch {
++            logger.error("Cannot create MaaTools listener: \(error)")
++            return
++        }
++        self.listener = listener
++        listener.stateUpdateHandler = { [weak self, weak listener] state in
++            Task { @MainActor in
++                guard let self, let listener else { return }
++                switch state {
++                case .ready:
++                    let address = "[\(endpoint.host):\(listener.port?.rawValue ?? UInt16(endpoint.port))]"
++                    self.logger.log("Listening on \(address, privacy: .public)")
++                    onReady(address)
++                case .failed(let error):
++                    self.logger.error("Listener failed: \(error)")
++                    listener.cancel()
++                default:
++                    break
++                }
++            }
++        }
++        listener.newConnectionHandler = { [weak self] connection in
++            Task { @MainActor in
++                guard let self, self.connection == nil else {
++                    connection.cancel()
++                    return
++                }
++                // One client owns the touch session. Read commands sequentially so input
++                // cannot build an unbounded queue of pending screenshots or touch events.
++                self.connection = connection
++                connection.start(queue: self.queue)
++                defer {
++                    connection.cancel()
++                    onDisconnect()
++                    self.connection = nil
++                }
++                do {
++                    guard try await connection.readExactly(4) == Data([0x4d, 0x41, 0x41, 0]) else {
++                        throw MaaToolsError.invalidMessage
++                    }
++                    try await connection.sendBytes(Data("OKAY".utf8))
++                    while let header = try await connection.readExactly(2) {
++                        let length = header.u16(at: 0)
++                        guard (4...10).contains(length),
++                              let payload = try await connection.readExactly(length) else {
++                            throw MaaToolsError.invalidMessage
++                        }
++                        if payload == Data("VERN".utf8) {
++                            try await connection.sendBytes(4.u32Bytes)
++                        } else {
++                            try await handle(payload, connection)
++                        }
++                    }
++                } catch {
++                    self.logger.error("MaaTools connection closed: \(error)")
++                }
++            }
++        }
++        listener.start(queue: queue)
++    }
++}
++
++extension NWConnection {
++    fileprivate func readExactly(_ count: Int) async throws -> Data? {
++        try await withCheckedThrowingContinuation { continuation in
++            receive(minimumIncompleteLength: count, maximumLength: count) { data, _, complete, error in
++                if let error {
++                    continuation.resume(throwing: error)
++                } else if let data, data.count == count {
++                    continuation.resume(returning: data)
++                } else if complete && (data?.isEmpty ?? true) {
++                    continuation.resume(returning: nil)
++                } else {
++                    continuation.resume(throwing: MaaToolsError.invalidMessage)
++                }
++            }
++        }
++    }
++
++    fileprivate func sendBytes(_ data: Data) async throws {
++        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
++            send(content: data, completion: .contentProcessed { error in
++                if let error {
++                    continuation.resume(throwing: error)
++                } else {
++                    continuation.resume(returning: ())
++                }
++            })
++        }
++    }
++}
++
++private extension Int {
++    var u16Bytes: Data { Data([UInt8(truncatingIfNeeded: self >> 8), UInt8(truncatingIfNeeded: self)]) }
++    var u32Bytes: Data {
++        Data([UInt8(truncatingIfNeeded: self >> 24), UInt8(truncatingIfNeeded: self >> 16),
++              UInt8(truncatingIfNeeded: self >> 8), UInt8(truncatingIfNeeded: self)])
++    }
++}
++
++private extension Data {
++    func u16(at offset: Int) -> Int {
++        Int(self[startIndex + offset]) * 256 + Int(self[startIndex + offset + 1])
++    }
++}
++
++@MainActor final class MaaTools {
++    static let shared = MaaTools()
++    private let server = MaaToolsServer()
++    private let logger = Logger(subsystem: "PlayToolsK", category: "MaaTools")
++    private var initialized = false
++    private var width = 0
++    private var height = 0
++    private var scale = 1.0
++    // Access contacts only on PlayInput.touchQueue, including disconnect cleanup.
++    private nonisolated(unsafe) var contacts: [Int: (id: Int, point: CGPoint)] = [:]
++
++    func initialize() {
++        guard PlaySettings.shared.maaTools, !initialized else { return }
++        guard let plugin = AKInterface.shared as? MaaToolsPlugin else {
++            logger.warning("MaaTools requires the matching AKInterface bundle; reinject PlayToolsK")
++            return
++        }
++        initialized = true
++        Task {
++            while !updateGeometry() || plugin.windowTitle == nil {
++                do {
++                    try await Task.sleep(nanoseconds: 1_000_000_000)
++                } catch {
++                    return
++                }
++            }
++            server.start(host: PlaySettings.shared.maaToolsBindHost, port: PlaySettings.shared.maaToolsPort,
++                         onReady: { address in
++                plugin.windowTitle = "\(plugin.windowTitle ?? "") \(address)"
++            }, onDisconnect: { self.releaseTouches() }, handle: { payload, connection in
++                try await self.handle(payload, on: connection, plugin: plugin)
++            })
++        }
++    }
++
++    @discardableResult
++    private func updateGeometry() -> Bool {
++        guard let screen = PlayScreen.shared.keyWindow?.windowScene?.screen,
++              screen.nativeScale.isFinite, screen.nativeScale > 0 else { return false }
++        let size = screen.nativeBounds.size
++        guard size.width > 0, size.height > 0, size.width <= 65535, size.height <= 65535 else { return false }
++        scale = screen.nativeScale
++        width = Int(size.width.rounded())
++        height = Int(size.height.rounded())
++        return width > 0 && height > 0
++    }
++
++    private func handle(_ payload: Data, on connection: NWConnection, plugin: MaaToolsPlugin) async throws {
++        let command = payload.prefix(4)
++        if command == Data("TUCH".utf8) {
++            guard payload.count == 9 || payload.count == 10 else { throw MaaToolsError.invalidMessage }
++            if updateGeometry() { await touch(payload) }
++            return
++        }
++        guard payload.count == 4 else { throw MaaToolsError.invalidMessage }
++        switch command {
++        case Data("SCRN".utf8):
++            updateGeometry()
++            let image = await plugin.windowImage()
++            let pixels = image.flatMap { rgba($0, width: width, height: height) } ?? Data()
++            try await connection.sendBytes(pixels.count.u32Bytes)
++            if !pixels.isEmpty { try await connection.sendBytes(pixels) }
++        case Data("SIZE".utf8):
++            updateGeometry()
++            try await connection.sendBytes(width.u16Bytes + height.u16Bytes)
++        case Data("TERM".utf8):
++            plugin.terminateApplication()
++        case Data("BNDL".utf8):
++            let data = Data((Bundle.main.bundleIdentifier ?? "").utf8)
++            try await connection.sendBytes(data.count.u32Bytes + data)
++        case Data("RECT".utf8):
++            let frame = plugin.windowFrame
++            let content = plugin.windowContentRect
++            let values = [frame, content].flatMap { [$0.minX, $0.minY, $0.width, $0.height] }
++            let bytes = values.reduce(into: Data()) { data, value in
++                data.append((Int(exactly: value.rounded()) ?? 0).u16Bytes)
++            }
++            try await connection.sendBytes(bytes)
++        case Data([0x42, 0x47, 0x52, 1]):
++            try await bgrScreenshot(to: connection, plugin: plugin)
++        default:
++            break
++        }
++    }
++
++    private func touch(_ payload: Data) async {
++        let phase = payload[4]
++        let x = payload.u16(at: 5)
++        let y = payload.u16(at: 7)
++        guard x < width, y < height else { return }
++        let point = CGPoint(x: (Double(x) / scale).rounded(), y: (Double(y) / scale).rounded())
++        let contact = payload.count == 10 ? Int(payload[9]) : 0
++        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
++            PlayInput.touchQueue.async {
++                defer { continuation.resume() }
++                var id = self.contacts[contact]?.id
++                switch phase {
++                case 0:
++                    guard screen.keyWindow != nil else { return }
++                    Toucher.touchcam(point: point, phase: .began, tid: &id, actionName: "down", keyName: "touch")
++                case 1:
++                    Toucher.touchcam(point: point, phase: .moved, tid: &id, actionName: "move", keyName: "touch")
++                case 3:
++                    Toucher.touchcam(point: point, phase: .ended, tid: &id, actionName: "up", keyName: "touch")
++                default:
++                    return
++                }
++                self.contacts[contact] = id.map { ($0, point) }
++            }
++        }
++    }
++
++    private func releaseTouches() {
++        PlayInput.touchQueue.async {
++            for contact in self.contacts.values {
++                var id: Int? = contact.id
++                Toucher.touchcam(point: contact.point, phase: .ended, tid: &id,
++                                 actionName: "up", keyName: "touch")
++            }
++            self.contacts.removeAll()
++        }
++    }
++
++    private func rgba(_ image: CGImage, width: Int, height: Int) -> Data? {
++        guard width > 0, height > 0, width <= 16384, height <= 16384,
++              width * height <= 33_554_432 else { return nil }
++        var pixels = Data(count: width * height * 4)
++        let success = pixels.withUnsafeMutableBytes { buffer -> Bool in
++            let bitmapInfo = CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrderDefault.rawValue
++            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height,
++                                          bitsPerComponent: 8, bytesPerRow: 4 * width,
++                                          space: CGColorSpace(name: CGColorSpace.sRGB)!,
++                                          bitmapInfo: bitmapInfo) else { return false }
++            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
++            return true
++        }
++        return success ? pixels : nil
++    }
++
++    private func bgrScreenshot(to connection: NWConnection, plugin: MaaToolsPlugin) async throws {
++        guard let image = await plugin.windowImage(), image.width > 0, image.height > 0,
++              image.width <= 16384, image.height <= 16384, image.width * image.height <= 33_554_432 else {
++            try await connection.sendBytes(Data(count: 12))
++            return
++        }
++        let format = vImage_CGImageFormat(bitsPerComponent: 8, bitsPerPixel: 32,
++                                         colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
++                                         bitmapInfo: CGBitmapInfo(alpha: .noneSkipFirst, byteOrder: .order32Little))!
++        guard var source = try? vImage_Buffer(cgImage: image, format: format) else {
++            try await connection.sendBytes(Data(count: 12))
++            return
++        }
++        defer { source.free() }
++        let length = image.width * image.height * 3
++        var pixels = Data(count: length)
++        let result = pixels.withUnsafeMutableBytes { buffer in
++            var destination = vImage_Buffer(data: buffer.baseAddress, height: source.height,
++                                            width: source.width, rowBytes: image.width * 3)
++            return vImageConvert_RGBA8888toRGB888(&source, &destination, vImage_Flags(kvImageNoFlags))
++        }
++        guard result == kvImageNoError else {
++            try await connection.sendBytes(Data(count: 12))
++            return
++        }
++        try await connection.sendBytes(image.width.u32Bytes + image.height.u32Bytes + length.u32Bytes)
++        try await connection.sendBytes(pixels)
++    }
++}

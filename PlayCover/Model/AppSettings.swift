@@ -4,6 +4,7 @@
 //
 
 import AppKit
+import Darwin
 import Foundation
 import UniformTypeIdentifiers
 
@@ -55,8 +56,33 @@ struct AppSettingsData: Codable {
     var unityFPSUnlock = false
     var unityFPSUnlockTarget = 120
     var unityFPSUnlockRiskAccepted = false
+    var maaTools = false
+    var maaToolsBindHost = "127.0.0.1"
+    var maaToolsPort = 1717
 
     static let unityFPSRange = 30...240
+    static let maaToolsPortRange = 1...65535
+
+    enum MaaToolsBindHostKind {
+        case loopback, nonLoopback, invalid
+    }
+
+    static func maaToolsBindHostKind(_ host: String) -> MaaToolsBindHostKind {
+        // Darwin's inet_pton accepts IPv6 scope suffixes. Require a bare literal.
+        guard !host.utf8.contains(0), !host.contains("%") else { return .invalid }
+        var ipv4 = in_addr()
+        if inet_pton(AF_INET, host, &ipv4) == 1 {
+            return ipv4.s_addr.bigEndian >> 24 == 127 ? .loopback : .nonLoopback
+        }
+        var ipv6 = in6_addr()
+        if inet_pton(AF_INET6, host, &ipv6) == 1 {
+            let isLoopback = withUnsafeBytes(of: &ipv6) { bytes in
+                bytes.dropLast().allSatisfy { $0 == 0 } && bytes.last == 1
+            }
+            return isLoopback ? .loopback : .nonLoopback
+        }
+        return .invalid
+    }
 
     init() {}
 
@@ -105,6 +131,11 @@ struct AppSettingsData: Codable {
             && unityFPSUnlockRiskAccepted
         let target = try container.decodeIfPresent(Int.self, forKey: .unityFPSUnlockTarget) ?? 120
         unityFPSUnlockTarget = min(max(target, Self.unityFPSRange.lowerBound), Self.unityFPSRange.upperBound)
+        maaTools = (try? container.decodeIfPresent(Bool.self, forKey: .maaTools)) ?? false
+        let host = (try? container.decodeIfPresent(String.self, forKey: .maaToolsBindHost)) ?? "127.0.0.1"
+        maaToolsBindHost = Self.maaToolsBindHostKind(host) == .loopback ? host : "127.0.0.1"
+        let port = (try? container.decodeIfPresent(Int.self, forKey: .maaToolsPort)) ?? 1717
+        maaToolsPort = Self.maaToolsPortRange.contains(port) ? port : 1717
     }
 }
 

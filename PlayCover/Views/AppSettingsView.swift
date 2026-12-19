@@ -709,6 +709,8 @@ struct EnhancementsView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
+                Divider()
+                MaaToolsSettingsView(settings: settings, hasPlayTools: playToolsState == .current)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
@@ -733,6 +735,126 @@ struct EnhancementsView: View {
             }
         } message: {
             Text("settings.enhancements.unityFPSWarningMessage")
+        }
+    }
+}
+
+private struct MaaToolsSettingsView: View {
+    var settings: AppSettings
+    var hasPlayTools: Bool
+    @State private var isEnabled = false
+    @State private var showRiskWarning = false
+    @State private var bindHostText = ""
+    @State private var portText = ""
+    @FocusState private var hostFocused: Bool
+    @FocusState private var portFocused: Bool
+
+    private var hostKind: AppSettingsData.MaaToolsBindHostKind {
+        AppSettingsData.maaToolsBindHostKind(bindHostText)
+    }
+
+    private var port: Int? {
+        guard let value = Int(portText), AppSettingsData.maaToolsPortRange.contains(value) else { return nil }
+        return value
+    }
+
+    private func setEnabled(_ enabled: Bool) {
+        if settings.settings.maaTools != enabled {
+            settings.settings.maaTools = enabled
+        }
+        isEnabled = enabled
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle("settings.enhancements.maaTools", isOn: $isEnabled)
+                .disabled(!hasPlayTools)
+            Text("settings.enhancements.maaToolsHelp")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            if isEnabled && settings.settings.maaTools {
+                HStack {
+                    Text("settings.enhancements.maaToolsBindHost")
+                    Spacer()
+                    TextField("settings.enhancements.maaToolsBindHost", text: $bindHostText)
+                        .labelsHidden()
+                        .accessibilityLabel(Text("settings.enhancements.maaToolsBindHost"))
+                        .frame(width: 180)
+                        .focused($hostFocused)
+                }
+                .disabled(!hasPlayTools)
+                if hostKind == .nonLoopback {
+                    Text("settings.enhancements.maaToolsNonLoopbackWarning")
+                        .font(.caption)
+                        .foregroundColor(.red)
+                } else if hostKind == .invalid {
+                    Text("settings.enhancements.maaToolsHostValidation")
+                        .font(.caption)
+                        .foregroundColor(.red)
+                }
+                HStack {
+                    Text("settings.enhancements.maaToolsPort")
+                    Spacer()
+                    TextField("settings.enhancements.maaToolsPort", text: $portText)
+                        .labelsHidden()
+                        .accessibilityLabel(Text("settings.enhancements.maaToolsPort"))
+                        .frame(width: 100)
+                        .focused($portFocused)
+                }
+                .disabled(!hasPlayTools)
+                if port == nil {
+                    Text("settings.enhancements.maaToolsPortValidation")
+                        .font(.caption)
+                        .foregroundColor(.red)
+                }
+                Text("settings.enhancements.maaToolsCaptureHelp")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .onAppear {
+            isEnabled = settings.settings.maaTools
+            bindHostText = settings.settings.maaToolsBindHost
+            portText = String(settings.settings.maaToolsPort)
+        }
+        .onChange(of: settings.settings.maaTools) { isEnabled = $0 }
+        .onChange(of: isEnabled) { enabled in
+            guard enabled != settings.settings.maaTools else { return }
+            if enabled {
+                // Let the native checkbox settle before resetting it and presenting the alert.
+                DispatchQueue.main.async {
+                    guard isEnabled && !settings.settings.maaTools else { return }
+                    isEnabled = false
+                    showRiskWarning = true
+                }
+            } else {
+                setEnabled(false)
+            }
+        }
+        .onChange(of: bindHostText) { host in
+            if hasPlayTools && hostKind == .loopback && host != settings.settings.maaToolsBindHost {
+                settings.settings.maaToolsBindHost = host
+            }
+        }
+        .onChange(of: portText) { _ in
+            if hasPlayTools, let port, port != settings.settings.maaToolsPort {
+                settings.settings.maaToolsPort = port
+            }
+        }
+        .onChange(of: settings.settings.maaToolsBindHost) { host in
+            if !hostFocused && bindHostText != host { bindHostText = host }
+        }
+        .onChange(of: settings.settings.maaToolsPort) { port in
+            if !portFocused && Int(portText) != port { portText = String(port) }
+        }
+        .alert("settings.enhancements.maaToolsWarningTitle", isPresented: $showRiskWarning) {
+            Button("button.Cancel", role: .cancel) { setEnabled(false) }
+            Button("settings.enhancements.maaToolsWarningConfirm", role: .destructive) {
+                guard hasPlayTools else { return }
+                setEnabled(true)
+            }
+        } message: {
+            Text("settings.enhancements.maaToolsWarningMessage")
         }
     }
 }
