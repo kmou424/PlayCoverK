@@ -43,4 +43,6 @@ To build only the unsigned dependency, run the same entry point used by Xcode.
 bash Scripts/build-playtools.sh "$PWD/build/PlayToolsK"
 ```
 
-The first build fetches the upstream archive and public Swift packages. The input archive SHA-256 and the [Swift package lock](../Scripts/PlayTools/swiftpm-lock.json) pin the source inputs. The output directory holds `PlayToolsK.framework`, the provenance manifest and local Swift package cache. See the [PlayChain research index](research/playchain-login/README.md) for the storage compatibility evidence and the [Enhanced Edition proposal](proposals/implemented/2026-12-19-enhanced-edition/proposal.md) for the additional changes and limits.
+The first build fetches the upstream archive and public Swift packages. The input archive SHA-256 and the [Swift package lock](../Scripts/PlayTools/swiftpm-lock.json) pin the source inputs. The output directory holds `PlayToolsK.framework`, the provenance manifest, local Swift package cache and dependency DerivedData. See the [PlayChain research index](research/playchain-login/README.md) for the storage compatibility evidence and the [Enhanced Edition proposal](proposals/implemented/2026-12-19-enhanced-edition/proposal.md) for the additional changes and limits.
+
+For CI packaging and publication, see [Rolling releases](proposals/implemented/2026-12-20-rolling-release/proposal.md).

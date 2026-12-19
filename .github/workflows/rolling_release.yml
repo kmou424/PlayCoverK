@@ -1,0 +1,130 @@
+name: Rolling release
+
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        type: choice
+        options: [dev, main]
+        default: dev
+      publish:
+        description: Publish the rolling prerelease in addition to the artifact
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rolling-${{ github.event_name == 'workflow_dispatch' && inputs.channel || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || github.ref_name }}
+  BUILD_DIR: build/PlayCoverK
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Validate publication branch
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref != format('refs/heads/{0}', inputs.channel)
+        run: |
+          echo "Select the $CHANNEL branch when publishing that channel." >&2
+          exit 1
+
+      - name: Checkout complete history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check Xcode and architecture
+        id: toolchain
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-path
+          xcrun --sdk iphoneos --show-sdk-path
+          echo "xcode=$(xcodebuild -version | awk '{print $NF}' | paste -sd- -)" >> "$GITHUB_OUTPUT"
+          echo "arch=$(uname -m)" >> "$GITHUB_OUTPUT"
+
+      - name: Compute release version
+        id: version
+        run: python3 Scripts/release_version.py --channel "$CHANNEL" --json --github-output
+
+      - name: Verify enhanced edition and plist syntax
+        run: |
+          python3 Scripts/verify-enhanced.py
+          plutil -lint PlayCover/Info.plist PlayCover/en.lproj/Localizable.strings PlayCover/zh-Hans.lproj/Localizable.strings
+
+      - name: Cache SwiftPM and PlayTools DerivedData
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/PlayCoverK/SourcePackages
+            build/PlayCoverK/Build/Intermediates.noindex/**/ForkPlayTools/SourcePackages
+            build/PlayCoverK/Build/Intermediates.noindex/**/ForkPlayTools/DerivedData
+          key: rolling-${{ steps.toolchain.outputs.xcode }}-${{ steps.toolchain.outputs.arch }}-${{ hashFiles('Scripts/PlayTools/swiftpm-lock.json', 'Scripts/PlayTools/*.patch', 'Scripts/build-playtools.sh', 'PlayCover.xcodeproj/project.pbxproj') }}
+
+      - name: Build unsigned arm64 Release app
+        env:
+          SHORT_VERSION: ${{ steps.version.outputs.plist_short_version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.plist_build_number }}
+        run: |
+          xcodebuild -project PlayCover.xcodeproj -scheme PlayCover \
+            -configuration Release -destination 'generic/platform=macOS' \
+            -derivedDataPath "$PWD/$BUILD_DIR" \
+            -clonedSourcePackagesDirPath "$PWD/$BUILD_DIR/SourcePackages" \
+            -disablePackageRepositoryCache \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO FASTLANE=1 \
+            REGISTER_WITH_LAUNCH_SERVICES=NO \
+            MARKETING_VERSION="$SHORT_VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" build
+
+      - name: Package ad-hoc signed ZIP
+        env:
+          ARTIFACT_NAME: ${{ steps.version.outputs.artifact_name }}
+        run: |
+          mkdir -p "$BUILD_DIR/dist"
+          bash Scripts/package-local-app.sh \
+            "$BUILD_DIR/Build/Products/Release/PlayCoverK.app" "$BUILD_DIR/dist/$ARTIFACT_NAME"
+
+      - name: Verify extracted app and checksum
+        env:
+          ARTIFACT_NAME: ${{ steps.version.outputs.artifact_name }}
+          SHORT_VERSION: ${{ steps.version.outputs.plist_short_version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.plist_build_number }}
+        run: |
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          zip="$BUILD_DIR/dist/$ARTIFACT_NAME"
+          ditto -x -k "$zip" "$work"
+          app="$work/PlayCoverK.app"
+          framework="$app/Contents/Frameworks/PlayToolsK.framework"
+          codesign --verify --deep --strict --verbose=2 "$framework/PlugIns/AKInterface.bundle"
+          codesign --verify --deep --strict --verbose=2 "$framework"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$SHORT_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Contents/Info.plist")" = "$BUILD_NUMBER"
+          shasum -a 256 "$zip"
+
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.version.outputs.artifact_name }}
+          path: ${{ env.BUILD_DIR }}/dist/${{ steps.version.outputs.artifact_name }}
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Publish rolling prerelease
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ARTIFACT_NAME: ${{ steps.version.outputs.artifact_name }}
+        run: |
+          gh auth setup-git
+          python3 Scripts/rolling_release.py --channel "$CHANNEL" --artifact "$BUILD_DIR/dist/$ARTIFACT_NAME"

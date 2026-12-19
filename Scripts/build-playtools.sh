@@ -32,14 +32,16 @@ cp "$patch_dir/swiftpm-lock.json" "$swiftpm/Package.resolved"
     DEVELOPER_DIR="${DEVELOPER_DIR:-$(xcode-select -p)}" \
     xcodebuild -project "$source/PlayTools.xcodeproj" -scheme PlayTools \
     -configuration Release -destination 'generic/platform=iOS' \
-    -derivedDataPath "$work/DerivedData" -clonedSourcePackagesDirPath "$output/SourcePackages" \
+    -derivedDataPath "$output/DerivedData" -clonedSourcePackagesDirPath "$output/SourcePackages" \
     -disablePackageRepositoryCache -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
     CODE_SIGNING_ALLOWED=NO FASTLANE=1 build
 
-products="$work/DerivedData/Build/Products"
-framework="$products/Release-iphoneos/PlayToolsK.framework"
-test -f "$framework/PlayToolsK"
+products="$output/DerivedData/Build/Products"
+framework="$work/PlayToolsK.framework"
+test -f "$products/Release-iphoneos/PlayToolsK.framework/PlayToolsK"
 test -f "$products/Release/AKInterface.bundle/Contents/MacOS/AKInterface"
+# Preserve the native build products in DerivedData for reuse by CI.
+ditto "$products/Release-iphoneos/PlayToolsK.framework" "$framework"
 mkdir -p "$framework/PlugIns"
 rm -rf "$framework/PlugIns/AKInterface.bundle"
 ditto "$products/Release/AKInterface.bundle" "$framework/PlugIns/AKInterface.bundle"

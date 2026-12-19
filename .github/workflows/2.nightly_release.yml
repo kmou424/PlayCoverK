@@ -1,8 +1,6 @@
-name: Build nightly release
+name: Manual Developer ID nightly release
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "30 19 * * *"
 env:
   CI: true
 jobs:
