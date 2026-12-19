@@ -1,15 +1,24 @@
 diff --git a/PlayTools/MysticRunes/PlayedApple.swift b/PlayTools/MysticRunes/PlayedApple.swift
 --- a/PlayTools/MysticRunes/PlayedApple.swift
 +++ b/PlayTools/MysticRunes/PlayedApple.swift
-@@ -15,7 +15,45 @@
+@@ -6,6 +6,7 @@
+ //
+ 
+ import Foundation
++import CryptoKit
+ import Security
+ 
+ // Implementation for PlayKeychain
+@@ -15,6 +16,25 @@
  public class PlayKeychain: NSObject {
      static let shared = PlayKeychain()
      private static let playChainDB = PlayKeychainDB.shared
 +    private static let persistentReferencePrefix = Data("PTK1".utf8)
- 
++
 +    private static func resolveQuery(_ query: NSDictionary) -> (attributes: NSDictionary, itemID: Data?)? {
 +        if case .invalid = PlayKeychainDB.SynchronizableFilter(query[kSecAttrSynchronizable]) { return nil }
-+        guard let value = query[kSecValuePersistentRef] else { return (query, nil) }
++        let passwordRef = query[kSecClass] as? String == kSecClassGenericPassword as String ? query[kSecValueRef] : nil
++        guard let value = query[kSecValuePersistentRef] ?? passwordRef else { return (query, nil) }
 +        let headerLength = persistentReferencePrefix.count + 4
 +        guard let reference = value as? Data,
 +              reference.count == headerLength + PlayKeychainDB.itemIDLength,
@@ -19,75 +28,52 @@ diff --git a/PlayTools/MysticRunes/PlayedApple.swift b/PlayTools/MysticRunes/Pla
 +        if let givenClass = query[kSecClass], (givenClass as? String) != itemClass { return nil }
 +        let attributes = NSMutableDictionary(dictionary: query)
 +        attributes.removeObject(forKey: kSecValuePersistentRef)
++        attributes.removeObject(forKey: kSecValueRef)
 +        attributes[kSecClass] = itemClass
 +        return (attributes, Data(reference.suffix(PlayKeychainDB.itemIDLength)))
 +    }
-+
-+    private static func persistentResult(_ item: NSMutableDictionary, options: NSDictionary,
-+                                         addedKey: SecKey? = nil) -> CFTypeRef? {
-+        guard let itemID = item[PlayKeychainDB.itemIDColumn] as? Data, itemID.count == PlayKeychainDB.itemIDLength,
-+              let itemClass = item[kSecClass] as? String else { return nil }
-+        let reference = persistentReferencePrefix + Data(itemClass.utf8) + itemID
-+        let wantsAttributes = flag(options, kSecReturnAttributes)
-+        let wantsData = flag(options, kSecReturnData)
-+        let wantsRef = flag(options, kSecReturnRef)
-+        if !wantsAttributes && !wantsData && !wantsRef { return reference as CFData }
-+
-+        let data = item[kSecValueData]
-+        let key = wantsRef ? (addedKey ?? keyReference(data, attributes: item)) : nil
-+        guard !wantsData || data != nil, !wantsRef || key != nil else { return nil }
-+        let value = wantsAttributes ? item : NSMutableDictionary()
-+        if wantsAttributes { prepareReturnedAttributes(value, includesData: wantsData) }
-+        if wantsData { value[kSecValueData] = data }
-+        value[kSecValueRef] = key
-+        value[kSecValuePersistentRef] = reference
-+        return value
-+    }
-+
+ 
      @objc public static func debugLogger(_ logContent: String) {
          if PlaySettings.shared.settingsData.playChainDebugging {
-             NSLog("PC-DEBUG: \(logContent)")
-@@ -37,6 +75,17 @@
-     // SecItemAdd(CFDictionaryRef attributes, CFTypeRef *result)
-     @objc static public func add(_ attributes: NSDictionary,
-                                  result: UnsafeMutablePointer<Unmanaged<CFTypeRef>?>?) -> OSStatus {
-+        let wantsPersistentRef = result != nil && flag(attributes, kSecReturnPersistentRef) &&
-+            (attributes[kSecClass] as? String).map(PlayKeychainDB.persistentReferenceClasses.contains) == true
-+        var addedKey: SecKey?
-+        if wantsPersistentRef {
-+            let data = attributes[kSecValueData]
-+            if flag(attributes, kSecReturnData), data == nil { return errSecParam }
-+            if flag(attributes, kSecReturnRef) {
-+                guard let key = keyReference(data, attributes: attributes) else { return errSecParam }
-+                addedKey = key
-+            }
-+        }
-         let (status, item) = playChainDB.insert(attributes)
-         guard let keychainDict = item else {
-             if status != errSecDuplicateItem {
-@@ -56,28 +105,25 @@
-             return errSecSuccess
+@@ -32,234 +52,7 @@
          }
- 
-+        if wantsPersistentRef {
-+            guard let value = persistentResult(keychainDict, options: attributes, addedKey: addedKey) else { return errSecItemNotFound }
-+            result?.pointee = Unmanaged.passRetained(value)
-+            return errSecSuccess
-+        }
-         return addResult(attributes, keychainDict: keychainDict, result: result)
+         return false
      }
- 
-     private static func addResult(_ attributes: NSDictionary,
-                                   keychainDict: NSMutableDictionary,
-                                   result: UnsafeMutablePointer<Unmanaged<CFTypeRef>?>?) -> OSStatus {
+-    // Emulates SecItemAdd, SecItemUpdate, SecItemDelete and SecItemCopyMatching
+-    // Store the entire dictionary as a plist
+-    // SecItemAdd(CFDictionaryRef attributes, CFTypeRef *result)
+-    @objc static public func add(_ attributes: NSDictionary,
+-                                 result: UnsafeMutablePointer<Unmanaged<CFTypeRef>?>?) -> OSStatus {
+-        let (status, item) = playChainDB.insert(attributes)
+-        guard let keychainDict = item else {
+-            if status != errSecDuplicateItem {
+-                debugLogger("Failed to write keychain file")
+-            }
+-            return status
+-        }
+-        debugLogger("Wrote keychain item to db")
+-
+-        let wantsReturn =
+-            flag(attributes, kSecReturnAttributes) ||
+-            flag(attributes, kSecReturnData) ||
+-            flag(attributes, kSecReturnRef) ||
+-            flag(attributes, kSecReturnPersistentRef)
+-
+-        guard wantsReturn, result != nil else {
+-            return errSecSuccess
+-        }
+-
+-        return addResult(attributes, keychainDict: keychainDict, result: result)
+-    }
+-
+-    private static func addResult(_ attributes: NSDictionary,
+-                                  keychainDict: NSMutableDictionary,
+-                                  result: UnsafeMutablePointer<Unmanaged<CFTypeRef>?>?) -> OSStatus {
 -        // Place v_Data in the result
 -        guard let vData = attributes["v_Data"] as? CFTypeRef else {
-+        if flag(attributes, kSecReturnAttributes) {
-+            prepareReturnedAttributes(keychainDict, includesData: flag(attributes, kSecReturnData))
-+            result?.pointee = Unmanaged.passRetained(keychainDict)
-             return errSecSuccess
-         }
- 
+-            return errSecSuccess
+-        }
+-
 -        if attributes["r_Attributes"] as? Int == 1 {
 -            // Create a dummy dictionary and return it
 -            let dummyDict = keychainDict
@@ -99,38 +85,71 @@ diff --git a/PlayTools/MysticRunes/PlayedApple.swift b/PlayTools/MysticRunes/Pla
 -            result?.pointee = Unmanaged.passRetained(dummyDict)
 -            return errSecSuccess
 -        }
-+        guard let value = keychainDict[kSecValueData] else { return errSecSuccess }
-+        let vData = value as CFTypeRef
- 
-         if flag(attributes, kSecReturnData) &&
-             !flag(attributes, kSecReturnRef) &&
-@@ -113,9 +159,17 @@
- 
-     // SecItemUpdate(CFDictionaryRef query, CFDictionaryRef attributesToUpdate)
-     @objc static public func update(_ query: NSDictionary, attributesToUpdate: NSDictionary) -> OSStatus {
-+        guard let resolved = resolveQuery(query) else { return errSecParam }
-+        if let itemID = resolved.itemID {
-+            return playChainDB.updateStoredItem(resolved.attributes, attributes: attributesToUpdate, itemID: itemID)
-+        }
-         if query[kSecClass] as? String == kSecClassGenericPassword as String {
-             return playChainDB.updateGenericPassword(query, attributes: attributesToUpdate)
-         }
-+        if query[kSecClass] as? String == kSecClassKey as String,
-+           query[kSecAttrSynchronizable] != nil || attributesToUpdate[kSecAttrSynchronizable] != nil {
-+            return playChainDB.updateStoredItem(query, attributes: attributesToUpdate)
-+        }
-         guard let keychainDict = playChainDB.query(query)?.first else {
-             debugLogger("Keychain item not found in db")
-             return errSecItemNotFound
-@@ -140,57 +194,63 @@
- 
-     // SecItemDelete(CFDictionaryRef query)
-     @objc static public func delete(_ query: NSDictionary) -> OSStatus {
-+        guard let resolved = resolveQuery(query) else { return errSecParam }
-+        if let itemID = resolved.itemID { return playChainDB.delete(resolved.attributes, itemID: itemID) }
-         if query[kSecClass] as? String == kSecClassGenericPassword as String {
-             return playChainDB.deleteGenericPassword(query)
-         }
+-
+-        if flag(attributes, kSecReturnData) &&
+-            !flag(attributes, kSecReturnRef) &&
+-            !flag(attributes, kSecReturnPersistentRef) {
+-            result?.pointee = Unmanaged.passRetained(vData)
+-            return errSecSuccess
+-        }
+-
+-        if attributes["class"] as? String == "keys" {
+-            if let keyDataValue = vData as? Data {
+-                // kSecAttrKeyType is stored as `type` in the dictionary
+-                // kSecAttrKeyClass is stored as `kcls` in the dictionary
+-                let keyAttributesDictionary = [
+-                    kSecAttrKeyType: attributes["type"] as? String
+-                        ?? (attributes[kSecAttrKeyType as String] as? String),
+-                    kSecAttrKeyClass: attributes["kcls"] as? String
+-                        ?? (attributes[kSecAttrKeyType as String] as? String)
+-                ]
+-                if let key = SecKeyCreateWithData(
+-                    keyDataValue as CFData,
+-                    keyAttributesDictionary as CFDictionary,
+-                    nil
+-                ) {
+-                    result?.pointee = Unmanaged.passRetained(key)
+-                    return errSecSuccess
+-                }
+-            }
+-            return errSecBadReq
+-        }
+-        result?.pointee = Unmanaged.passRetained(vData)
+-        return errSecSuccess
+-    }
+-
+-    // SecItemUpdate(CFDictionaryRef query, CFDictionaryRef attributesToUpdate)
+-    @objc static public func update(_ query: NSDictionary, attributesToUpdate: NSDictionary) -> OSStatus {
+-        if query[kSecClass] as? String == kSecClassGenericPassword as String {
+-            return playChainDB.updateGenericPassword(query, attributes: attributesToUpdate)
+-        }
+-        guard let keychainDict = playChainDB.query(query)?.first else {
+-            debugLogger("Keychain item not found in db")
+-            return errSecItemNotFound
+-        }
+-        debugLogger("Select keychain item from db")
+-        // Reconstruct the dictionary (subscripting won't work as assignment is not allowed)
+-        let newKeychainDict = NSMutableDictionary()
+-        for (key, value) in keychainDict {
+-            newKeychainDict.setValue(value, forKey: key as! String) // swiftlint:disable:this force_cast
+-        }
+-        // Update the dictionary
+-        for (key, value) in attributesToUpdate {
+-            newKeychainDict.setValue(value, forKey: key as! String) // swiftlint:disable:this force_cast
+-        }
+-        guard playChainDB.update(newKeychainDict) else {
+-            debugLogger("Failed to update keychain item to db")
+-            return errSecIO
+-        }
+-
+-        return errSecSuccess
+-    }
+-
+-    // SecItemDelete(CFDictionaryRef query)
+-    @objc static public func delete(_ query: NSDictionary) -> OSStatus {
+-        if query[kSecClass] as? String == kSecClassGenericPassword as String {
+-            return playChainDB.deleteGenericPassword(query)
+-        }
 -        guard playChainDB.query(query)?.first != nil else {
 -            debugLogger("Failed to find keychain item")
 -            return errSecItemNotFound
@@ -141,28 +160,19 @@ diff --git a/PlayTools/MysticRunes/PlayedApple.swift b/PlayTools/MysticRunes/Pla
 -        }
 -        debugLogger("Deleted keychain item in db")
 -        return errSecSuccess
-+        return playChainDB.delete(query)
-     }
- 
-     @objc static public func keyCreateRandomKey(_ parameters: NSDictionary,
-                                                 error: UnsafeMutablePointer<Unmanaged<CFError>?>?)
-     -> Unmanaged<SecKey>? {
+-    }
+-
+-    @objc static public func keyCreateRandomKey(_ parameters: NSDictionary,
+-                                                error: UnsafeMutablePointer<Unmanaged<CFError>?>?)
+-    -> Unmanaged<SecKey>? {
 -        // Check if kSecAttrIsPermanent is set to 1 in kSecPrivateKeyAttrs.
 -        // If it is, set it to 0 before fowarding the call to SecKeyCreateRandomKey,
 -        // and then add the key to the keychain db with the original attributes (with kSecAttrIsPermanent set to 1)
 -        var privateKeyAttrs = parameters[kSecPrivateKeyAttrs as String] as? [String: Any] ?? [:]
 -        let isPermanent = privateKeyAttrs[kSecAttrIsPermanent as String] as? Bool ?? false
-+        // PlayChain stores permanent software keys itself. Pass the remaining native options through.
-+        let permanence = kSecAttrIsPermanent as String
-+        var privateKeyAttrs = parameters[kSecPrivateKeyAttrs] as? [String: Any] ?? [:]
-+        let isPermanent = privateKeyAttrs[permanence] as? Bool ?? flag(parameters, kSecAttrIsPermanent)
-+        var parametersCopy = parameters as! [String: Any] // swiftlint:disable:this force_cast
-         if isPermanent {
+-        if isPermanent {
 -            privateKeyAttrs[kSecAttrIsPermanent as String] = false
-+            privateKeyAttrs[permanence] = false
-+            parametersCopy[permanence] = false
-+            parametersCopy[kSecPrivateKeyAttrs as String] = privateKeyAttrs
-         }
+-        }
 -        var parametersCopy = parameters as! [String: Any] // swiftlint:disable:this force_cast
 -        parametersCopy[kSecPrivateKeyAttrs as String] = privateKeyAttrs
 -        var error: Unmanaged<CFError>?
@@ -170,8 +180,7 @@ diff --git a/PlayTools/MysticRunes/PlayedApple.swift b/PlayTools/MysticRunes/Pla
 -            debugLogger("Failed to create random key: \(error!.takeRetainedValue())")
 -            return nil
 -        }
-+        guard let key = SecKeyCreateRandomKey(parametersCopy as CFDictionary, error) else { return nil }
-         if isPermanent {
+-        if isPermanent {
 -            // Add the key to the keychain db with the original attributes
 -            var keychainDict = [String: Any]()
 -            keychainDict[kSecClass as String] = kSecClassKey
@@ -183,47 +192,47 @@ diff --git a/PlayTools/MysticRunes/PlayedApple.swift b/PlayTools/MysticRunes/Pla
 -            keychainDict["r_Attributes"] = 1
 -            guard playChainDB.insert(keychainDict as NSDictionary).status == errSecSuccess else {
 -                debugLogger("Failed to write keychain file")
-+            guard let item = storedKey(key, parameters: parameters, keyAttrs: kSecPrivateKeyAttrs,
-+                                       keyClass: kSecAttrKeyClassPrivate, error: error) else { return nil }
-+            let status = playChainDB.insert(item).status
-+            guard status == errSecSuccess else {
-+                error?.pointee = Unmanaged.passRetained(CFErrorCreate(nil, kCFErrorDomainOSStatus, CFIndex(status), nil))
-                 return nil
-             }
-         }
-         return Unmanaged.passRetained(key)
-     }
- 
-+    private static func storedKey(_ key: SecKey, parameters: NSDictionary, keyAttrs: CFString,
-+                                  keyClass: CFString, error: UnsafeMutablePointer<Unmanaged<CFError>?>?) -> NSDictionary? {
-+        let perKeyAttrs = parameters[keyAttrs] as? NSDictionary
-+        for option in [kSecAttrTokenID, kSecAttrAccessControl] where perKeyAttrs?[option] != nil || parameters[option] != nil {
-+            error?.pointee = Unmanaged.passRetained(CFErrorCreate(nil, kCFErrorDomainOSStatus, CFIndex(errSecParam), nil))
-+            return nil
-+        }
-+        guard let bytes = SecKeyCopyExternalRepresentation(key, error) else { return nil }
-+        let native = SecKeyCopyAttributes(key) as NSDictionary?
-+        let columns = PlayedAppleDBConstants.primaries[kSecClassKey]! + PlayedAppleDBConstants.attributes[kSecClassKey]!
-+        let item = NSMutableDictionary()
-+        for column in columns {
-+            item[column] = perKeyAttrs?[column] ?? parameters[column] ?? native?[column]
-+        }
-+        item[kSecAttrAccessGroup] = perKeyAttrs?[kSecAttrAccessGroup] ?? parameters[kSecAttrAccessGroup]
-+        item[kSecAttrSynchronizable] = perKeyAttrs?[kSecAttrSynchronizable] ?? parameters[kSecAttrSynchronizable]
-+        item[kSecClass] = kSecClassKey
-+        item[kSecAttrKeyClass] = keyClass
-+        item[kSecAttrIsPermanent] = true
-+        item[kSecValueData] = bytes
-+        return item
-+    }
-+
-     // swiftlint:disable:next function_body_length
-     @objc static public func keyGeneratePair(_ parameters: NSDictionary,
-                                              publicKey: UnsafeMutablePointer<Unmanaged<SecKey>?>?,
-@@ -226,33 +286,16 @@
-             privateKey?.pointee = Unmanaged.passRetained(newPrivateKey)
-         }
-         if isPermanent {
+-                return nil
+-            }
+-        }
+-        return Unmanaged.passRetained(key)
+-    }
+-
+-    // swiftlint:disable:next function_body_length
+-    @objc static public func keyGeneratePair(_ parameters: NSDictionary,
+-                                             publicKey: UnsafeMutablePointer<Unmanaged<SecKey>?>?,
+-                                             privateKey: UnsafeMutablePointer<Unmanaged<SecKey>?>?) -> OSStatus {
+-        // Same as above but we need to disable kSecAttrIsPermanent for both the public and private key.
+-        var isPermanent = parameters[kSecAttrIsPermanent as String] as? Bool ?? false
+-        var privateKeyAttrs = parameters[kSecPrivateKeyAttrs as String] as? [String: Any] ?? [:]
+-        let isPrivatePermanent = privateKeyAttrs[kSecAttrIsPermanent as String] as? Bool ?? false
+-        if isPrivatePermanent {
+-            privateKeyAttrs[kSecAttrIsPermanent as String] = false
+-            isPermanent = true
+-        }
+-        var publicKeyAttrs = parameters[kSecPublicKeyAttrs as String] as? [String: Any] ?? [:]
+-        let isPublicPermanent = (publicKeyAttrs[kSecAttrIsPermanent as String] as? Bool) ?? false
+-        if isPublicPermanent {
+-            publicKeyAttrs[kSecAttrIsPermanent as String] = false
+-            isPermanent = true
+-        }
+-        var parametersCopy = parameters as! [String: Any] // swiftlint:disable:this force_cast
+-        parametersCopy.removeValue(forKey: kSecAttrIsPermanent as String)
+-        parametersCopy[kSecPrivateKeyAttrs as String] = privateKeyAttrs
+-        parametersCopy[kSecPublicKeyAttrs as String] = publicKeyAttrs
+-        var newPublicKey: SecKey?
+-        var newPrivateKey: SecKey?
+-        guard SecKeyGeneratePair(parametersCopy as CFDictionary, &newPublicKey, &newPrivateKey) == 0 else {
+-            debugLogger("Failed to generate key pair.")
+-            return errSecMissingEntitlement
+-        }
+-        if let newPublicKey = newPublicKey {
+-            publicKey?.pointee = Unmanaged.passRetained(newPublicKey)
+-        }
+-        if let newPrivateKey = newPrivateKey {
+-            privateKey?.pointee = Unmanaged.passRetained(newPrivateKey)
+-        }
+-        if isPermanent {
 -            // Add the keys to the keychain db with the original attributes
 -            let publicKeyRef = newPublicKey
 -            let privateKeyRef = newPrivateKey
@@ -237,16 +246,8 @@ diff --git a/PlayTools/MysticRunes/PlayedApple.swift b/PlayTools/MysticRunes/Pla
 -            publicKeyDict["r_Attributes"] = 1
 -            guard playChainDB.insert(publicKeyDict as NSDictionary).status == errSecSuccess else {
 -                debugLogger("Failed to write public key to keychain db")
-+            guard let newPublicKey, let newPrivateKey,
-+                  let publicItem = storedKey(newPublicKey, parameters: parameters, keyAttrs: kSecPublicKeyAttrs,
-+                                             keyClass: kSecAttrKeyClassPublic, error: nil),
-+                  let privateItem = storedKey(newPrivateKey, parameters: parameters, keyAttrs: kSecPrivateKeyAttrs,
-+                                              keyClass: kSecAttrKeyClassPrivate, error: nil),
-+                  playChainDB.insert(publicItem).status == errSecSuccess,
-+                  playChainDB.insert(privateItem).status == errSecSuccess else {
-+                debugLogger("Failed to write key pair to keychain db")
-                 return errSecMissingEntitlement
-             }
+-                return errSecMissingEntitlement
+-            }
 -            var privateKeyDict = [String: Any]()
 -            privateKeyDict[kSecClass as String] = kSecClassKey
 -            privateKeyDict[kSecAttrKeyType as String] = parameters[kSecAttrKeyType as String]
@@ -259,109 +260,269 @@ diff --git a/PlayTools/MysticRunes/PlayedApple.swift b/PlayTools/MysticRunes/Pla
 -                debugLogger("Failed to write private key to keychain db")
 -                return errSecMissingEntitlement
 -            }
+-        }
+-        return errSecSuccess
+-    }
+-}
+-
+-extension PlayKeychain {
+-    private static func genericPasswordMatchLimit(_ value: Any?) -> Int64? {
++    private static func matchLimit(_ value: Any?) -> Int64? {
+         if value == nil || value as? String == kSecMatchLimitOne as String {
+             return 1
          }
-         return errSecSuccess
+@@ -275,142 +68,254 @@
+         return number.int64Value
      }
-@@ -279,12 +322,13 @@
-     // swiftlint:disable:next function_body_length
+ 
+-    // SecItemCopyMatching(CFDictionaryRef query, CFTypeRef *result)
+-    // swiftlint:disable:next function_body_length
++    private static func validate(_ attributes: NSDictionary) -> OSStatus {
++        guard let name = attributes[kSecClass] as? String else { return errSecParam }
++        guard PlayedAppleDBConstants.primaries[name as CFString] != nil else { return errSecNoSuchClass }
++        if let value = attributes[kSecValueData], !(value is Data) { return errSecParam }
++        if let group = attributes[kSecAttrAccessGroup], !(group is String) { return errSecParam }
++        return matchLimit(attributes[kSecMatchLimit]) == nil ? errSecParam : errSecSuccess
++    }
++
++    @objc static public func add(_ attributes: NSDictionary,
++                                 result: UnsafeMutablePointer<Unmanaged<CFTypeRef>?>?) -> OSStatus {
++        result?.pointee = nil
++        let validation = validate(attributes)
++        guard validation == errSecSuccess else { return validation }
++        if attributes[kSecAttrSynchronizable] as? String == kSecAttrSynchronizableAny as String { return errSecParam }
++        var input = attributes
++        if attributes[kSecClass] as? String == kSecClassKey as String {
++            if attributes[kSecAttrTokenID] != nil || attributes[kSecAttrAccessControl] != nil { return errSecParam }
++            if let ref = attributes[kSecValueRef] {
++                guard CFGetTypeID(ref as CFTypeRef) == SecKeyGetTypeID(),
++                      let item = storedKey(ref as! SecKey, attributes: attributes, error: nil) else { return errSecParam }
++                input = item
++            } else if attributes[kSecValueData] != nil {
++                guard let key = keyReference(attributes),
++                      let item = storedKey(key, attributes: attributes, error: nil) else { return errSecParam }
++                input = item
++            } else if flag(attributes, kSecReturnRef) { return errSecParam }
++        }
++        let (status, item) = playChainDB.insert(input)
++        guard let item else { return status }
++        return makeResult([item], options: attributes, multiple: false, adding: true, result: result)
++    }
++
      @objc static public func copyMatching(_ query: NSDictionary,
                                            result: UnsafeMutablePointer<Unmanaged<CFTypeRef>?>?) -> OSStatus {
 -        let isGenericPassword = query[kSecClass] as? String == kSecClassGenericPassword as String
-+        guard let resolved = resolveQuery(query) else { return errSecParam }
-+        let isGenericPassword = resolved.attributes[kSecClass] as? String == kSecClassGenericPassword as String
-         let limit: Int64? = isGenericPassword ? genericPasswordMatchLimit(query[kSecMatchLimit]) : nil
-         if isGenericPassword && limit == nil {
-             return errSecParam
-         }
+-        let limit: Int64? = isGenericPassword ? genericPasswordMatchLimit(query[kSecMatchLimit]) : nil
+-        if isGenericPassword && limit == nil {
+-            return errSecParam
+-        }
 -        guard let keychainDicts = playChainDB.query(query, genericPasswordLimit: limit),
-+        guard let keychainDicts = playChainDB.query(resolved.attributes, genericPasswordLimit: limit, itemID: resolved.itemID),
-               let keychainDict = keychainDicts.first else {
-             debugLogger("Keychain item not found in db")
-             return errSecItemNotFound
-@@ -298,21 +342,27 @@
-         if isGenericPassword && (!wantsAttributes && !wantsData && !wantsRef && !wantsPersistentRef) {
+-              let keychainDict = keychainDicts.first else {
+-            debugLogger("Keychain item not found in db")
+-            return errSecItemNotFound
+-        }
+-
+-        let wantsAttributes = flag(query, kSecReturnAttributes)
+-        let wantsData = flag(query, kSecReturnData)
+-        let wantsRef = flag(query, kSecReturnRef)
+-        let wantsPersistentRef = flag(query, kSecReturnPersistentRef)
+-
+-        if isGenericPassword && (!wantsAttributes && !wantsData && !wantsRef && !wantsPersistentRef) {
++        result?.pointee = nil
++        guard let resolved = resolveQuery(query) else { return errSecParam }
++        let validation = validate(resolved.attributes)
++        guard validation == errSecSuccess, let limit = matchLimit(query[kSecMatchLimit]) else { return validation }
++        guard let items = playChainDB.query(resolved.attributes, limit: limit, itemID: resolved.itemID),
++              !items.isEmpty else { return errSecItemNotFound }
++        return makeResult(items, options: query, multiple: limit > 1, adding: false, result: result)
++    }
++
++    private static func makeResult(_ items: [NSMutableDictionary], options: NSDictionary, multiple: Bool,
++                                   adding: Bool, result: UnsafeMutablePointer<Unmanaged<CFTypeRef>?>?) -> OSStatus {
++        guard let result else { return errSecSuccess }
++        let data = flag(options, kSecReturnData)
++        let attributes = flag(options, kSecReturnAttributes)
++        let ref = flag(options, kSecReturnRef)
++        let persistent = flag(options, kSecReturnPersistentRef)
++        let count = [data, attributes, ref, persistent].filter { $0 }.count
++        if count == 0 {
++            if options[kSecMatchLimit] as? String == kSecMatchLimitAll as String {
++                result.pointee = Unmanaged.passRetained(NSArray())
++            }
              return errSecSuccess
          }
 -        if limit.map({ $0 > 1 }) ?? (query[kSecMatchLimit as String] as? String == kSecMatchLimitAll as String) {
-+        let wantsArray = limit.map({ $0 > 1 }) ?? (query[kSecMatchLimit as String] as? String == kSecMatchLimitAll as String)
-+        if wantsPersistentRef, keychainDict[PlayKeychainDB.itemIDColumn] != nil {
-+            guard let result else { return errSecSuccess }
-+            if wantsArray {
-+                let values = keychainDicts.compactMap { persistentResult($0, options: query) }
-+                guard values.count == keychainDicts.count else { return errSecItemNotFound }
-+                result.pointee = Unmanaged.passRetained(values as CFTypeRef)
-+            } else {
-+                guard let value = persistentResult(keychainDict, options: query) else { return errSecItemNotFound }
-+                result.pointee = Unmanaged.passRetained(value)
-+            }
-+            return errSecSuccess
-+        }
-+        if wantsArray {
-             return copyAllMatches(keychainDicts, query: query, result: result)
-         }
+-            return copyAllMatches(keychainDicts, query: query, result: result)
+-        }
 -        // Check the `r_Attributes` key. If it is set to 1 in the query
-         let classType = query[kSecClass as String] as? String ?? ""
- 
-         if wantsAttributes {
+-        let classType = query[kSecClass as String] as? String ?? ""
+-
+-        if wantsAttributes {
 -            // Create a dummy dictionary and return it
 -            let dummyDict = keychainDict
 -            if !wantsData {
 -                dummyDict.removeObject(forKey: kSecValueData)
 -                dummyDict.removeObject(forKey: kSecValueRef)
 -                dummyDict.removeObject(forKey: kSecValuePersistentRef)
--            }
++        let array = multiple ? NSMutableArray(capacity: items.count) : nil
++        for item in items {
++            let name = item[kSecClass] as! String
++            let bytes = item[kSecValueData] as? Data ?? Data()
++            let id = item[PlayKeychainDB.itemIDColumn] as? Data
++            var pref: Data?
++            if persistent || (ref && name == kSecClassGenericPassword as String) {
++                guard let id else { return errSecParam }
++                pref = persistentReferencePrefix + Data(name.utf8) + id
+             }
 -            result?.pointee = Unmanaged.passRetained(dummyDict)
-+            prepareReturnedAttributes(keychainDict, includesData: wantsData)
-+            result?.pointee = Unmanaged.passRetained(keychainDict)
-             return errSecSuccess
-         }
- 
-@@ -373,17 +423,34 @@
-             return errSecSuccess
-         }
- 
+-            return errSecSuccess
+-        }
+-
+-        // kSecReturnData asks for the stored bytes, even for kSecClassKey.
+-        if wantsData && !wantsRef && !wantsPersistentRef {
+-            guard let vData = keychainDict[kSecValueData] else {
+-                return errSecItemNotFound
++            var reference: CFTypeRef?
++            if ref {
++                switch name as CFString {
++                case kSecClassGenericPassword: reference = pref as CFData?
++                case kSecClassKey: reference = keyReference(item)
++                case kSecClassCertificate: reference = SecCertificateCreateWithData(nil, bytes as CFData)
++                default: return errSecParam
++                }
++                guard reference != nil else { return errSecDecode }
+             }
+-            result?.pointee = Unmanaged.passRetained(vData as CFTypeRef)
+-            return errSecSuccess
+-        }
+-
+-        // A query without return flags is an existence check.
+-        if !wantsAttributes && !wantsData && !wantsRef && !wantsPersistentRef {
+-            return errSecSuccess
+-        }
+-
+-        if wantsRef {
+-            return copyReference(keychainDict, result: result)
+-        }
+-
+-        // Return v_Data if it exists
+-        if let vData = keychainDict[kSecValueData] {
+-            debugLogger("Read keychain file from db")
+-            // Check the class type, if it is a key we need to return the data
+-            // as SecKeyRef, otherwise we can return it as a CFTypeRef
+-            if classType == "keys" {
+-                // kSecAttrKeyType is stored as `type` in the dictionary
+-                // kSecAttrKeyClass is stored as `kcls` in the dictionary
+-                let keyAttributes = [
+-                    kSecAttrKeyType: keychainDict[kSecAttrKeyType] as! CFString, // swiftlint:disable:this force_cast
+-                    kSecAttrKeyClass: keychainDict[kSecAttrKeyClass] as! CFString // swiftlint:disable:this force_cast
+-                ]
+-                let keyData = vData as! Data // swiftlint:disable:this force_cast
+-                let key = SecKeyCreateWithData(keyData as CFData, keyAttributes as CFDictionary, nil)
+-                result?.pointee = Unmanaged.passRetained(key!)
+-                return errSecSuccess
+-            }
+-            result?.pointee = Unmanaged.passRetained(vData as CFTypeRef)
+-            return errSecSuccess
+-        }
+-
+-        return errSecItemNotFound
+-    }
+-
+-    private static func copyAllMatches(_ keychainDicts: [NSMutableDictionary], query: NSDictionary,
+-                                       result: UnsafeMutablePointer<Unmanaged<CFTypeRef>?>?) -> OSStatus {
+-        let wantsData = flag(query, kSecReturnData)
+-        let wantsAttributes = flag(query, kSecReturnAttributes)
+-        let wantsRef = flag(query, kSecReturnRef)
+-        let wantsPersistentRef = flag(query, kSecReturnPersistentRef)
+-        if wantsData && !wantsAttributes && !wantsRef && !wantsPersistentRef {
+-            let values = keychainDicts.compactMap({ $0[kSecValueData] })
+-            guard values.count == keychainDicts.count else {
+-                return errSecItemNotFound
+-            }
+-            result?.pointee = Unmanaged.passRetained(values as CFTypeRef)
+-            return errSecSuccess
+-        }
+-
 -        result?.pointee = Unmanaged.passRetained(keychainDicts.map({
 -            if !wantsData {
 -                $0.removeObject(forKey: kSecValueData)
-+        for item in keychainDicts {
-+            if wantsAttributes {
-+                prepareReturnedAttributes(item, includesData: wantsData)
-+            } else {
-+                item.removeObject(forKey: PlayKeychainDB.itemIDColumn)
-             }
+-            }
 -            $0.removeObject(forKey: kSecValueRef)
 -            $0.removeObject(forKey: kSecValuePersistentRef)
 -            return $0
 -        }) as CFTypeRef)
-+            if !wantsData { item.removeObject(forKey: kSecValueData) }
-+            item.removeObject(forKey: kSecValueRef)
-+            item.removeObject(forKey: kSecValuePersistentRef)
++            let value: CFTypeRef
++            if attributes || count > 1 {
++                item.removeObject(forKey: PlayKeychainDB.itemIDColumn)
++                item.removeObject(forKey: kSecValueRef)
++                item.removeObject(forKey: kSecValuePersistentRef)
++                if PlayKeychainDB.persistentReferenceClasses.contains(name) {
++                    if !ref || adding { item.removeObject(forKey: kSecClass) }
++                    if item[kSecAttrAccessGroup] == nil { item[kSecAttrAccessGroup] = PlayKeychainDB.defaultGroup }
++                    if name == kSecClassGenericPassword as String {
++                        if item[kSecAttrAccount] == nil { item[kSecAttrAccount] = "" }
++                        if item[kSecAttrService] == nil { item[kSecAttrService] = "" }
++                    } else {
++                        prepareKeyAttributes(item)
++                    }
++                    let protection = item[kSecAttrAccessible] as? String ?? kSecAttrAccessibleWhenUnlocked as String
++                    item[kSecAttrAccessible] = protection
++                    if let id {
++                        var digest = Insecure.SHA1()
++                        digest.update(data: id)
++                        digest.update(data: bytes)
++                        item["sha1"] = Data(digest.finalize())
++                        if ref && !adding && id.count == 16 {
++                            item["UUID"] = id.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)).uuidString }
++                        }
++                    }
++                    if !adding {
++                        item["musr"] = Data()
++                        item["tomb"] = 0
++                        if ref && persistent && count == 2 { item["persistref"] = pref }
++                        if data && persistent && count == 2, protection.utf8.count < 100 {
++                            // Recorded Data + PersistentRef uses DER SET { SEQUENCE { "prot", protection } }.
++                            let n = UInt8(protection.utf8.count)
++                            item[kSecAttrAccessControl] = Data([49, n + 10, 48, n + 8, 12, 4, 112, 114, 111, 116, 12, n]) + Data(protection.utf8)
++                        } else {
++                            item[kSecAttrAccessControl] = SecAccessControlCreateWithFlags(nil, protection as CFString, [], nil)
++                        }
++                    }
++                }
++                item[kSecValueData] = data ? bytes : nil
++                if ref { item[kSecValueRef] = reference }
++                if persistent { item[kSecValuePersistentRef] = pref }
++                value = item
++            } else if let reference { value = reference }
++            else if let pref { value = pref as CFData }
++            else { value = bytes as CFData }
++            if let array { array.add(value) } else { result.pointee = Unmanaged.passRetained(value) }
 +        }
-+        result?.pointee = Unmanaged.passRetained(keychainDicts as CFTypeRef)
++        if let array { result.pointee = Unmanaged.passRetained(array) }
          return errSecSuccess
      }
  
-+    private static func prepareReturnedAttributes(_ item: NSMutableDictionary, includesData: Bool) {
-+        item.removeObject(forKey: PlayKeychainDB.itemIDColumn)
-+        // Keep missing groups as SQL NULL so existing generic-password identities remain addressable.
-+        if item[kSecAttrAccessGroup] == nil {
-+            let bundleID = Bundle.main.bundleIdentifier ?? "com.playcover.app"
-+            item[kSecAttrAccessGroup] = "PLAYCOVER.\(bundleID)"
-+        }
-+        if !includesData {
-+            item.removeObject(forKey: kSecValueData)
-+            item.removeObject(forKey: kSecValueRef)
-+            item.removeObject(forKey: kSecValuePersistentRef)
-+        }
-+    }
-+
-     private static func copyReference(_ keychainDict: NSMutableDictionary,
-                                       result: UnsafeMutablePointer<Unmanaged<CFTypeRef>?>?) -> OSStatus {
-         // Return the data on v_PersistentRef or v_Data if they exist
-@@ -404,13 +471,17 @@
-             return errSecItemNotFound
-         }
- 
+-    private static func copyReference(_ keychainDict: NSMutableDictionary,
+-                                      result: UnsafeMutablePointer<Unmanaged<CFTypeRef>?>?) -> OSStatus {
+-        // Return the data on v_PersistentRef or v_Data if they exist
+-        var key: CFTypeRef?
+-        if let vData = keychainDict[kSecValueData] {
+-            NSLog("found v_Data")
+-            debugLogger("Read keychain item from db")
+-            key = vData as CFTypeRef
+-        }
+-        if let vPersistentRef = keychainDict[kSecValuePersistentRef] {
+-            NSLog("found persistent ref")
+-            debugLogger("Read keychain item from db")
+-            key = vPersistentRef as CFTypeRef
+-        }
+-
+-        if key == nil {
+-            debugLogger("Keychain item not found in db")
+-            return errSecItemNotFound
+-        }
+-
 -        let dummyKeyAttrs = [
 -            kSecAttrKeyType: keychainDict[kSecAttrKeyType] ?? kSecAttrKeyTypeRSA,
 -            kSecAttrKeyClass: keychainDict[kSecAttrKeyClass] ?? kSecAttrKeyClassPublic
@@ -369,34 +530,145 @@ diff --git a/PlayTools/MysticRunes/PlayedApple.swift b/PlayTools/MysticRunes/Pla
 -
 -        let secKey = SecKeyCreateWithData(key as! CFData, dummyKeyAttrs, nil) // swiftlint:disable:this force_cast
 -        result?.pointee = Unmanaged.passRetained(secKey!)
-+        guard let secKey = keyReference(key, attributes: keychainDict) else { return errSecItemNotFound }
-+        result?.pointee = Unmanaged.passRetained(secKey)
++    private static func prepareKeyAttributes(_ item: NSMutableDictionary) {
++        for field in [kSecAttrKeyType, kSecAttrKeyClass] {
++            if let text = item[field] as? String, let number = Int(text) { item[field] = number }
++        }
++        for name in ["asen", "crtr", "next", "sens", "snrc", "vyrc"] { item[name] = 0 }
++        for name in ["modi", "extr", "priv"] { item[name] = 1 }
++        for name in ["sdat", "edat"] { item[name] = Date(timeIntervalSinceReferenceDate: 0) }
++        if item[kSecAttrApplicationTag] == nil { item[kSecAttrApplicationTag] = "" }
++    }
++
++    @objc static public func update(_ query: NSDictionary, attributesToUpdate: NSDictionary) -> OSStatus {
++        guard let resolved = resolveQuery(query) else { return errSecParam }
++        let validation = validate(resolved.attributes)
++        guard validation == errSecSuccess else { return validation }
++        for case let name as String in attributesToUpdate.allKeys where name == "class" || name.hasPrefix("r_") || name.hasPrefix("m_") {
++            return errSecNoSuchAttr
++        }
++        if let value = attributesToUpdate[kSecValueData], !(value is Data) { return errSecParam }
++        let changes = NSMutableDictionary(dictionary: attributesToUpdate)
++        if let name = resolved.attributes[kSecClass] as? String, PlayKeychainDB.persistentReferenceClasses.contains(name) {
++            guard changes.count > 0, changes[kSecAttrAccessGroup] == nil || (changes[kSecAttrAccessGroup] as? String) == (resolved.attributes[kSecAttrAccessGroup] as? String) else { return errSecParam }
++            changes[kSecAttrModificationDate] = Date()
++        }
++        return playChainDB.updateStoredItem(resolved.attributes, attributes: changes, itemID: resolved.itemID)
++    }
++
++    @objc static public func delete(_ query: NSDictionary) -> OSStatus {
++        guard let resolved = resolveQuery(query) else { return errSecParam }
++        let validation = validate(resolved.attributes)
++        guard validation == errSecSuccess else { return validation }
++        return playChainDB.delete(resolved.attributes, itemID: resolved.itemID)
++    }
++
++    private static func keyReference(_ attributes: NSDictionary) -> SecKey? {
++        guard let bytes = attributes[kSecValueData] as? Data else { return nil }
++        var options = [String: Any]()
++        options[kSecAttrKeyType as String] = attributes[kSecAttrKeyType].map { String(describing: $0) } ?? kSecAttrKeyTypeRSA as String
++        options[kSecAttrKeyClass as String] = attributes[kSecAttrKeyClass].map { String(describing: $0) } ?? kSecAttrKeyClassPublic as String
++        options[kSecAttrKeySizeInBits as String] = attributes[kSecAttrKeySizeInBits]
++        return SecKeyCreateWithData(bytes as CFData, options as CFDictionary, nil)
++    }
++
++    private static func storedKey(_ key: SecKey, attributes: NSDictionary,
++                                  error: UnsafeMutablePointer<Unmanaged<CFError>?>?) -> NSDictionary? {
++        guard let native = SecKeyCopyAttributes(key) as NSDictionary?, native[kSecAttrTokenID] == nil,
++              let bytes = SecKeyCopyExternalRepresentation(key, error) else { return nil }
++        let item = NSMutableDictionary(dictionary: attributes)
++        item.removeObject(forKey: kSecValueRef)
++        item.removeObject(forKey: kSecValuePersistentRef)
++        item[kSecClass] = kSecClassKey
++        item[kSecValueData] = bytes
++        item[kSecAttrIsPermanent] = true
++        for column in [kSecAttrKeyClass, kSecAttrKeyType, kSecAttrApplicationLabel, kSecAttrKeySizeInBits] {
++            item[column] = native[column]
++        }
++        item[kSecAttrEffectiveKeySize] = native[kSecAttrKeySizeInBits]
++        let isPrivate = native[kSecAttrKeyClass] as? String == kSecAttrKeyClassPrivate as String
++        let ec = native[kSecAttrKeyType] as? String == kSecAttrKeyTypeECSECPrimeRandom as String
++        for field in [kSecAttrCanDecrypt, kSecAttrCanSign, kSecAttrCanUnwrap] where item[field] == nil { item[field] = isPrivate }
++        for field in [kSecAttrCanEncrypt, kSecAttrCanVerify, kSecAttrCanWrap] where item[field] == nil { item[field] = !isPrivate }
++        if item[kSecAttrCanDerive] == nil { item[kSecAttrCanDerive] = isPrivate && ec }
++        return item
++    }
++
++    private static func generate(_ parameters: NSDictionary, pair: Bool = false, error: UnsafeMutablePointer<Unmanaged<CFError>?>?) -> SecKey? {
++        error?.pointee = nil
++        func fail(_ status: OSStatus) -> SecKey? {
++            error?.pointee = Unmanaged.passRetained(CFErrorCreate(nil, kCFErrorDomainOSStatus, CFIndex(status), nil))
++            return nil
++        }
++        let privateAttrs = parameters[kSecPrivateKeyAttrs] as? NSDictionary ?? [:]
++        let publicAttrs = parameters[kSecPublicKeyAttrs] as? NSDictionary ?? [:]
++        let savePrivate = (privateAttrs[kSecAttrIsPermanent] as? NSNumber)?.boolValue ?? flag(parameters, kSecAttrIsPermanent)
++        let savePublic = pair && ((publicAttrs[kSecAttrIsPermanent] as? NSNumber)?.boolValue ?? flag(parameters, kSecAttrIsPermanent))
++        // Never replace a token-backed or access-controlled key with an exportable software key.
++        if [parameters, privateAttrs, publicAttrs].contains(where: { $0[kSecAttrTokenID] != nil || $0[kSecAttrAccessControl] != nil }) {
++            if savePrivate || savePublic { return fail(errSecParam) }
++            return SecKeyCreateRandomKey(parameters as CFDictionary, error)
++        }
++        let options = NSMutableDictionary(dictionary: parameters)
++        options.removeObject(forKey: kSecPrivateKeyAttrs)
++        options.removeObject(forKey: kSecPublicKeyAttrs)
++        options.removeObject(forKey: kSecAttrIsPermanent)
++        // Storage attributes must not cause a native keychain write or an entitlement check.
++        let generation = NSMutableDictionary()
++        for field in [kSecAttrKeyType, kSecAttrKeySizeInBits] { generation[field] = options[field] }
++        guard let key = SecKeyCreateRandomKey(generation as CFDictionary, error) else { return nil }
++        var items = [NSDictionary]()
++        for (save, attrs, isPrivate) in [(savePrivate, privateAttrs, true), (savePublic, publicAttrs, false)] where save {
++            let input = NSMutableDictionary(dictionary: options)
++            for (field, value) in attrs { input[field as! String] = value }
++            guard let part = isPrivate ? key : SecKeyCopyPublicKey(key),
++                  let item = storedKey(part, attributes: input, error: error) else { return nil }
++            let status = validate(item)
++            guard status == errSecSuccess else { return fail(status) }
++            items.append(item)
++        }
++        if !items.isEmpty {
++            let status = playChainDB.insertKeys(items)
++            if status != errSecSuccess { return fail(status) }
++        }
++        return key
++    }
++
++    @objc static public func keyCreateRandomKey(_ parameters: NSDictionary,
++                                                error: UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Unmanaged<SecKey>? {
++        generate(parameters, error: error).map { Unmanaged.passRetained($0) }
++    }
++
++    @objc static public func keyGeneratePair(_ parameters: NSDictionary,
++                                             publicKey: UnsafeMutablePointer<Unmanaged<SecKey>?>?,
++                                             privateKey: UnsafeMutablePointer<Unmanaged<SecKey>?>?) -> OSStatus {
++        publicKey?.pointee = nil
++        privateKey?.pointee = nil
++        var error: Unmanaged<CFError>?
++        guard let key = generate(parameters, pair: true, error: &error), let pub = SecKeyCopyPublicKey(key) else {
++            return error.map { OSStatus(CFErrorGetCode($0.takeRetainedValue())) } ?? errSecParam
++        }
++        publicKey?.pointee = Unmanaged.passRetained(pub)
++        privateKey?.pointee = Unmanaged.passRetained(key)
          return errSecSuccess
      }
-+
-+    private static func keyReference(_ value: Any?, attributes: NSDictionary) -> SecKey? {
-+        guard let bytes = value as? Data else { return nil }
-+        let keyAttributes = [
-+            kSecAttrKeyType: attributes[kSecAttrKeyType] ?? kSecAttrKeyTypeRSA,
-+            kSecAttrKeyClass: attributes[kSecAttrKeyClass] ?? kSecAttrKeyClassPublic
-+        ] as CFDictionary
-+        return SecKeyCreateWithData(bytes as CFData, keyAttributes, nil)
-+    }
  }
 diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/PlayedAppleDB.swift
 --- a/PlayTools/MysticRunes/PlayedAppleDB.swift
 +++ b/PlayTools/MysticRunes/PlayedAppleDB.swift
-@@ -17,30 +17,94 @@
+@@ -15,35 +15,100 @@
+     private var dbLock: DispatchSemaphore = .init(value: 1)
+     private var dbVersion: Int = 1
  
-     private static let genericPasswordColumns = PlayedAppleDBConstants.primaries[kSecClassGenericPassword]!
-     private static let genericPasswordIdentity = "agrp IS ?1 AND acct IS ?2 AND svce IS ?3"
+-    private static let genericPasswordColumns = PlayedAppleDBConstants.primaries[kSecClassGenericPassword]!
+-    private static let genericPasswordIdentity = "agrp IS ?1 AND acct IS ?2 AND svce IS ?3"
+-
+-    func query(_ attributes: NSDictionary, genericPasswordLimit: Int64? = nil) -> [NSMutableDictionary]? {
++    static let defaultGroup = "PLAYCOVER.\(Bundle.main.bundleIdentifier ?? "com.playcover.app")"
 +    static let itemIDColumn = "pt_item_id"
 +    static let itemIDLength = 16
 +    static let persistentReferenceClasses = [kSecClassGenericPassword as String, kSecClassKey as String]
- 
--    func query(_ attributes: NSDictionary, genericPasswordLimit: Int64? = nil) -> [NSMutableDictionary]? {
--        guard let tableName = attributes[kSecClass] as? String,
--              let primaryColumns = PlayedAppleDBConstants.primaries[tableName as CFString] else {
++
 +    enum SynchronizableFilter {
 +        case any, value(Bool), invalid
 +
@@ -412,20 +684,34 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 +
 +        var boolValue: Bool? {
 +            if case let .value(value) = self { return value }
-             return nil
-         }
++            return nil
++        }
 +    }
 +    private static let mutationOptions: Set<String> = [
-+        kSecClass, kSecUseDataProtectionKeychain, kSecUseAuthenticationUI,
++        kSecClass, kSecMatchLimit, kSecUseDataProtectionKeychain, kSecUseAuthenticationUI,
 +        kSecUseAuthenticationContext, kSecUseOperationPrompt
 +    ].reduce(into: []) { $0.insert($1 as String) }
- 
++
 +    private func filters(_ attributes: NSDictionary, columns: [CFString], after offset: Int,
-+                         itemID: Data? = nil) -> (sql: String, values: [CFTypeRef]) {
++                         itemID: Data? = nil, mutation: Bool = false) -> (sql: String, values: [CFTypeRef]) {
 +        var predicates: [String] = []
 +        var values: [CFTypeRef] = []
++        let name = attributes[kSecClass] as? String
++        let password = name == kSecClassGenericPassword as String
 +        for column in columns {
-+            if let value = attributes[column] {
++            let supplied = attributes[column]
++            if column == kSecAttrAccessGroup && (password || name == kSecClassKey as String) && (supplied != nil || itemID == nil) {
++                values.append((supplied as? String ?? Self.defaultGroup) as CFString)
++                values.append(Self.defaultGroup as CFString)
++                predicates.append("COALESCE(agrp, ?\(offset + values.count)) IS ?\(offset + values.count - 1)")
++            } else if password && (column == kSecAttrAccount || column == kSecAttrService) &&
++                      (supplied != nil || (mutation && column == kSecAttrService && itemID == nil)) {
++                values.append((supplied ?? "") as CFTypeRef)
++                predicates.append("COALESCE(\(column), '') IS ?\(offset + values.count)")
++            } else if column == kSecAttrAccessible, let value = supplied {
++                values.append(value as CFTypeRef)
++                predicates.append("COALESCE(pdmn, 'ak') IS ?\(offset + values.count)")
++            } else if let value = supplied {
 +                values.append(value as CFTypeRef)
 +                predicates.append("\(column) IS ?\(offset + values.count)")
 +            }
@@ -434,10 +720,12 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 +            values.append(itemID as CFData)
 +            predicates.append("\(Self.itemIDColumn) IS ?\(offset + values.count)")
 +        }
-+        if let table = attributes[kSecClass] as? String, Self.persistentReferenceClasses.contains(table),
-+           let synchronizable = SynchronizableFilter(attributes[kSecAttrSynchronizable]).boolValue {
-+            values.append(NSNumber(value: synchronizable))
-+            predicates.append("\(kSecAttrSynchronizable) IS ?\(offset + values.count)")
++        if let name, Self.persistentReferenceClasses.contains(name) {
++            let sync: Any? = attributes[kSecAttrSynchronizable] ?? (itemID == nil ? false : nil)
++            if let flag = SynchronizableFilter(sync).boolValue {
++                values.append(NSNumber(value: flag))
++                predicates.append("sync IS ?\(offset + values.count)")
++            }
 +        }
 +        return (predicates.joined(separator: " AND "), values)
 +    }
@@ -460,27 +748,19 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 +        }
 +    }
 +
-+    func query(_ attributes: NSDictionary, genericPasswordLimit: Int64? = nil,
-+               itemID: Data? = nil) -> [NSMutableDictionary]? {
-+        guard let tableName = attributes[kSecClass] as? String,
-+              let primaryColumns = PlayedAppleDBConstants.primaries[tableName as CFString],
-+              let secondaryColumns = PlayedAppleDBConstants.attributes[tableName as CFString] else { return nil }
-+
-+        guard itemID != nil || primaryColumns.contains(where: { attributes[$0] != nil }) else { return nil }
-+        let valueColumns = secondaryColumns + [kSecValueData]
-+        if itemID != nil && !canConstrain(attributes, columns: primaryColumns + valueColumns, lookup: true) { return nil }
-         let selectWhere: String
-         let selectLimit: Int64
++    func query(_ attributes: NSDictionary, limit: Int64, itemID: Data?) -> [NSMutableDictionary]? {
+         guard let tableName = attributes[kSecClass] as? String,
+-              let primaryColumns = PlayedAppleDBConstants.primaries[tableName as CFString] else {
+-            return nil
+-        }
+-
+-        let selectWhere: String
+-        let selectLimit: Int64
 -        if let genericPasswordLimit = genericPasswordLimit {
 -            guard primaryColumns.contains(where: { attributes[$0] != nil }) else { return nil }
 -            selectWhere = Self.genericPasswordIdentity
-+        let conditions: (sql: String, values: [CFTypeRef])
-+        let usesGenericPasswordIdentity = genericPasswordLimit != nil && itemID == nil
-+        if usesGenericPasswordIdentity, let genericPasswordLimit {
-+            conditions = filters(attributes, columns: valueColumns, after: primaryColumns.count)
-+            selectWhere = conditions.sql.isEmpty ? Self.genericPasswordIdentity : "\(Self.genericPasswordIdentity) AND \(conditions.sql)"
-             selectLimit = genericPasswordLimit
-         } else {
+-            selectLimit = genericPasswordLimit
+-        } else {
 -            selectWhere = primaryColumns.compactMap({
 -                guard let attr = attributes[$0] else { return nil } // use only requested ones
 -                if CFGetTypeID(attr as CFTypeRef) == CFDataGetTypeID(),
@@ -491,23 +771,35 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 -            }).joined(separator: " AND ")
 -            guard !selectWhere.isEmpty else { return nil }
 -            selectLimit = attributes[kSecMatchLimit] as? String == kSecMatchLimitOne as String ? 1 : .max
-+            conditions = filters(attributes, columns: primaryColumns + valueColumns, after: 0, itemID: itemID)
-+            selectWhere = conditions.sql
-+            selectLimit = itemID != nil || attributes[kSecMatchLimit] as? String == kSecMatchLimitOne as String ? 1 : .max
-         }
+-        }
+-
+-        let selectQuery = "SELECT * FROM \(tableName) WHERE \(selectWhere) LIMIT \(selectLimit)"
++              let primary = PlayedAppleDBConstants.primaries[tableName as CFString],
++              let secondary = PlayedAppleDBConstants.attributes[tableName as CFString] else { return nil }
++        let columns = primary + secondary + [kSecValueData]
++        if attributes[kSecAttrTokenID] != nil || attributes[kSecValueRef] != nil { return nil }
++        if itemID != nil && !canConstrain(attributes, columns: columns, lookup: true) { return nil }
++        let conditions = filters(attributes, columns: columns, after: 0, itemID: itemID)
++        guard !conditions.sql.isEmpty else { return nil }
++        let selectQuery = "SELECT * FROM \(tableName) WHERE \(conditions.sql) ORDER BY rowid LIMIT \(limit)"
+         var stmt: OpaquePointer?
  
-         let selectQuery = "SELECT * FROM \(tableName) WHERE \(selectWhere) LIMIT \(selectLimit)"
-@@ -56,24 +120,29 @@
+         var dictArr: [NSMutableDictionary] = []
+@@ -51,253 +116,200 @@
+             defer { sqlite3_finalize(stmt) }
+             guard sqlite3_prepare_v2(sqlite3DB, selectQuery, -1, &stmt, nil) == SQLITE_OK,
+                   let stmt = stmt else {
+-                PlayKeychain.debugLogger("Failed query \(selectQuery)")
+-                PlayKeychain.debugLogger("Failed to query to db table: \(String(cString: sqlite3_errmsg(sqlite3DB)))")
++                PlayKeychain.debugLogger("Failed to query db table")
                  return false
              }
  
 -            if genericPasswordLimit != nil && !bindGenericPasswordIdentity(attributes, to: stmt) {
-+            if usesGenericPasswordIdentity && !bindGenericPasswordIdentity(attributes, to: stmt) {
-                 return false
-             }
+-                return false
+-            }
 -            while sqlite3_step(stmt) == SQLITE_ROW {
-+            let offset = usesGenericPasswordIdentity ? primaryColumns.count : 0
-+            guard bindFilters(conditions.values, after: offset, to: stmt) else { return false }
++            guard bindFilters(conditions.values, after: 0, to: stmt) else { return false }
 +            var step = sqlite3_step(stmt)
 +            while step == SQLITE_ROW {
                  let newDict: NSMutableDictionary = [:]
@@ -519,66 +811,209 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 -                    if let value = decodeData(stmt: stmt, index: index) {
 -                        newDict[name] = value
 +                    if name == kSecAttrSynchronizable as String {
-+                        newDict[kSecAttrSynchronizable] = sqlite3_column_int(stmt, index) != 0
++                        newDict[kSecAttrSynchronizable] = Int(sqlite3_column_int(stmt, index))
++                    } else if (name == "cdat" || name == "mdat") && sqlite3_column_type(stmt, index) != SQLITE_NULL {
++                        newDict[name] = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(stmt, index))
 +                    } else if let value = decodeData(stmt: stmt, index: index) {
 +                        newDict[name] = tableName == kSecClassKey as String ? decodedKeyAttribute(value, name: name) : value
                      }
                  }
                  dictArr.append(newDict)
-+                step = sqlite3_step(stmt)
-             }
- 
+-            }
+-
 -            return true
++                step = sqlite3_step(stmt)
++            }
++
 +            return step == SQLITE_DONE
          }) else { return nil }
  
          return dictArr
-@@ -94,7 +163,22 @@
-             attributes[$0] != nil ? "\($0)" : nil
-         }))
+     }
  
+     func insert(_ attributes: NSDictionary) -> (status: OSStatus, item: NSMutableDictionary?) {
+-        guard let tableName = attributes[kSecClass] as? String,
+-              let primaryColumns = PlayedAppleDBConstants.primaries[tableName as CFString],
+-              let secondaryColumns = PlayedAppleDBConstants.attributes[tableName as CFString] else {
+-            return (errSecIO, nil)
+-        }
+-
+-        var columnsQuery = primaryColumns.map({ "\($0)" })
+-        columnsQuery.append(contentsOf: secondaryColumns.compactMap({
+-            attributes[$0] != nil ? "\($0)" : nil
+-        }))
+-        columnsQuery.append(contentsOf: PlayedAppleDBConstants.values.compactMap({
+-            attributes[$0] != nil ? "\($0)" : nil
+-        }))
+-
 -        let insertValues = columnsQuery.map({ attributes[$0] as CFTypeRef })
-+        var insertValues = columnsQuery.map({ attributes[$0] as CFTypeRef })
-+        var itemID: Data?
-+        var synchronizable: Bool?
-+        if Self.persistentReferenceClasses.contains(tableName) {
-+            let filter = SynchronizableFilter(attributes[kSecAttrSynchronizable])
-+            if case .invalid = filter { return (errSecParam, nil) }
-+            let isSynchronizable = filter.boolValue ?? false
-+            synchronizable = isSynchronizable
-+            columnsQuery.append(kSecAttrSynchronizable as String)
-+            insertValues.append(NSNumber(value: isSynchronizable))
-+            var uuid = UUID().uuid
-+            let id = withUnsafeBytes(of: &uuid) { Data($0) }
-+            itemID = id
-+            columnsQuery.append(Self.itemIDColumn)
-+            insertValues.append(id as CFData)
-+        }
- 
-         let insertColumns = columnsQuery.joined(separator: ", ")
-         let insertPlaceholders = Array(repeating: "?", count: insertValues.count).joined(separator: ", ")
-@@ -141,10 +225,12 @@
-         }
- 
-         let newDict: NSMutableDictionary = [:]
+-
+-        let insertColumns = columnsQuery.joined(separator: ", ")
+-        let insertPlaceholders = Array(repeating: "?", count: insertValues.count).joined(separator: ", ")
+-
+-        let isGenericPassword = tableName == kSecClassGenericPassword as String
+-        let insertQuery: String
+-        if isGenericPassword {
+-            // A single write statement keeps the duplicate check atomic across processes, even with NULL keys.
+-            insertQuery = "INSERT INTO \(tableName) (\(insertColumns)) SELECT \(insertPlaceholders) "
+-                + "WHERE NOT EXISTS (SELECT 1 FROM \(tableName) WHERE \(Self.genericPasswordIdentity))"
+-        } else {
+-            insertQuery = "INSERT INTO \(tableName) (\(insertColumns)) VALUES (\(insertPlaceholders))"
+-        }
+-        var stmt: OpaquePointer?
+-        var inserted = false
+-
+-        guard usingDB({ sqlite3DB in
+-            defer { sqlite3_finalize(stmt) }
+-            guard sqlite3_prepare_v2(sqlite3DB, insertQuery, -1, &stmt, nil) == SQLITE_OK,
+-                  let stmt = stmt else {
+-                let errorMessage = String(cString: sqlite3_errmsg(sqlite3DB))
+-                PlayKeychain.debugLogger("Failed query \(insertQuery)")
+-                PlayKeychain.debugLogger("Failed to make query: \(errorMessage)")
+-                return false
+-            }
+-
+-            if isGenericPassword && !bindGenericPasswordIdentity(attributes, to: stmt) {
+-                return false
+-            }
+-            let boundColumns = isGenericPassword ? primaryColumns.count : 0
+-            for index in boundColumns..<insertValues.count
+-                where !encodeData(stmt: stmt, index: Int32(index + 1), value: insertValues[index]) {
+-                let erorrMessage = String(cString: sqlite3_errmsg(sqlite3DB))
+-                PlayKeychain.debugLogger("Failed to insert into db: \(erorrMessage)")
+-                return false
+-            }
+-
+-            guard sqlite3_step(stmt) == SQLITE_DONE else { return false }
+-            inserted = sqlite3_changes(sqlite3DB) != 0
++        var result: (OSStatus, NSMutableDictionary?) = (errSecIO, nil)
++        guard usingDB({ db in
++            result = insert(attributes, into: db)
+             return true
+         }) else { return (errSecIO, nil) }
+-        if !inserted {
+-            return (errSecDuplicateItem, nil)
+-        }
+-
+-        let newDict: NSMutableDictionary = [:]
 -        newDict[kSecClassKey] = tableName
-+        newDict[kSecClass] = tableName
-         for column in columnsQuery {
-             newDict[column] = attributes[column]
-         }
-+        newDict[Self.itemIDColumn] = itemID
-+        newDict[kSecAttrSynchronizable] = synchronizable
-         return (errSecSuccess, newDict)
-     }
- 
-@@ -158,18 +244,31 @@
-         return true
-     }
- 
+-        for column in columnsQuery {
+-            newDict[column] = attributes[column]
+-        }
+-        return (errSecSuccess, newDict)
+-    }
+-
+-    private func bindGenericPasswordIdentity(_ query: NSDictionary, to stmt: OpaquePointer) -> Bool {
+-        for (index, key) in Self.genericPasswordColumns.enumerated() {
+-            let value = query[key] as CFTypeRef
+-            let type = CFGetTypeID(value)
+-            guard type == CFNullGetTypeID() || type == CFStringGetTypeID() || type == CFDataGetTypeID(),
+-                  encodeData(stmt: stmt, index: Int32(index + 1), value: value) else { return false }
+-        }
+-        return true
+-    }
+-
+-    func updateGenericPassword(_ query: NSDictionary, attributes: NSDictionary) -> OSStatus {
+-        for key in Self.genericPasswordColumns {
+-            if let value = attributes[key], !CFEqual(value as CFTypeRef, query[key] as CFTypeRef) {
+-                return errSecParam
+-            }
+-        }
+-        let columns = (PlayedAppleDBConstants.attributes[kSecClassGenericPassword]! + PlayedAppleDBConstants.values)
+-            .filter { attributes[$0] != nil }
+-        guard !columns.isEmpty else { return errSecParam }
+-        let assignments = columns.enumerated().map { "\($0.element) = ?\($0.offset + 4)" }.joined(separator: ", ")
+-        return mutateGenericPassword(query, sql: "UPDATE genp SET \(assignments)",
+-                                     values: columns.map { attributes[$0] as CFTypeRef }, singleMatch: true)
+-    }
+-
+-    func deleteGenericPassword(_ query: NSDictionary) -> OSStatus {
+-        mutateGenericPassword(query, sql: "DELETE FROM genp", values: [], singleMatch: false)
+-    }
+-
+-    private func mutateGenericPassword(_ query: NSDictionary, sql: String,
+-                                       values: [CFTypeRef], singleMatch: Bool) -> OSStatus {
+-        guard Self.genericPasswordColumns.contains(where: { query[$0] != nil }) else { return errSecItemNotFound }
++        return result
++    }
++
++    func insertKeys(_ keys: [NSDictionary]) -> OSStatus {
+         var status = errSecIO
+         guard usingDB({ db in
+-            if singleMatch && sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) != SQLITE_OK {
+-                return false
+-            }
+-            defer {
+-                if singleMatch && status != errSecSuccess {
+-                    sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
++            guard sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else { return false }
++            for key in keys {
++                status = insert(key, into: db).status
++                if status != errSecSuccess { break }
++            }
++            if status == errSecSuccess && sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK { return true }
++            sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
++            return status != errSecSuccess
++        }) else { return errSecIO }
++        return status
++    }
++
++    private func insert(_ input: NSDictionary, into db: OpaquePointer) -> (status: OSStatus, item: NSMutableDictionary?) {
++        guard let name = input[kSecClass] as? String,
++              let primary = PlayedAppleDBConstants.primaries[name as CFString],
++              let secondary = PlayedAppleDBConstants.attributes[name as CFString] else { return (errSecParam, nil) }
++        let item = NSMutableDictionary()
++        item[kSecClass] = name
++        var columns = primary.map { $0 as String }
++        columns += (secondary + [kSecValueData]).filter { input[$0] != nil }.map { $0 as String }
++        for field in columns { item[field] = input[field] }
++        let local = Self.persistentReferenceClasses.contains(name)
++        if local {
++            let sync = SynchronizableFilter(input[kSecAttrSynchronizable] ?? false)
++            guard let flag = sync.boolValue else { return (errSecParam, nil) }
++            item[kSecAttrSynchronizable] = flag ? 1 : 0
++            var uuid = UUID().uuid
++            item[Self.itemIDColumn] = withUnsafeBytes(of: &uuid) { Data($0) }
++            let now = Date()
++            item[kSecAttrCreationDate] = now
++            item[kSecAttrModificationDate] = now
++            if item[kSecAttrAccessible] == nil { item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlocked }
++            for field in ["sync", Self.itemIDColumn, "cdat", "mdat", "pdmn"] where !columns.contains(field) { columns.append(field) }
++        }
++        let placeholders = columns.indices.map { "?\($0 + 1)" }.joined(separator: ", ")
++        var sql = "INSERT INTO \(name) (\(columns.joined(separator: ", "))) SELECT \(placeholders)"
++        var values = columns.map { item[$0] as CFTypeRef }
++        if local {
++            // NULLs in old primary keys are distinct to SQLite. Check them in the same statement.
++            var checks = primary.enumerated().map { index, field -> String in
++                let param = "?\(index + 1)"
++                if field == kSecAttrAccessGroup {
++                    values.append(Self.defaultGroup as CFString)
++                    return "COALESCE(agrp, ?\(values.count)) IS COALESCE(\(param), ?\(values.count))"
+                 }
+-            }
++                if field == kSecAttrAccount || field == kSecAttrService || field == kSecAttrApplicationTag {
++                    return "COALESCE(\(field), '') IS COALESCE(\(param), '')"
++                }
++                return "\(field) IS \(param)"
++            }
++            checks.append("sync IS ?\(columns.firstIndex(of: "sync")! + 1)")
++            sql += " WHERE NOT EXISTS (SELECT 1 FROM \(name) WHERE \(checks.joined(separator: " AND ")))"
++        }
++        var statement: OpaquePointer?
++        defer { sqlite3_finalize(statement) }
++        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let stmt = statement,
++              bindFilters(values, after: 0, to: stmt) else { return (errSecParam, nil) }
++        let code = sqlite3_step(stmt)
++        if code == SQLITE_CONSTRAINT { return (errSecDuplicateItem, nil) }
++        guard code == SQLITE_DONE else { return (errSecIO, nil) }
++        return sqlite3_changes(db) == 0 ? (errSecDuplicateItem, nil) : (errSecSuccess, item)
++    }
++
 +    private func bindFilters(_ values: [CFTypeRef], after offset: Int, to stmt: OpaquePointer) -> Bool {
 +        for (index, value) in values.enumerated() {
 +            switch CFGetTypeID(value) {
-+            case CFStringGetTypeID(), CFDataGetTypeID(), CFNumberGetTypeID(), CFBooleanGetTypeID(), CFNullGetTypeID(): break
++            case CFStringGetTypeID(), CFDataGetTypeID(), CFNumberGetTypeID(), CFBooleanGetTypeID(), CFNullGetTypeID(), CFDateGetTypeID(): break
 +            default: return false
 +            }
 +            if !encodeData(stmt: stmt, index: Int32(offset + index + 1), value: value) { return false }
@@ -586,90 +1021,162 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 +        return true
 +    }
 +
-     func updateGenericPassword(_ query: NSDictionary, attributes: NSDictionary) -> OSStatus {
-         for key in Self.genericPasswordColumns {
-             if let value = attributes[key], !CFEqual(value as CFTypeRef, query[key] as CFTypeRef) {
-                 return errSecParam
-             }
-         }
--        let columns = (PlayedAppleDBConstants.attributes[kSecClassGenericPassword]! + PlayedAppleDBConstants.values)
-+        if let flag = attributes[kSecAttrSynchronizable], SynchronizableFilter(flag).boolValue == nil { return errSecParam }
-+        let columns = (PlayedAppleDBConstants.attributes[kSecClassGenericPassword]! + PlayedAppleDBConstants.values +
-+                       [kSecAttrSynchronizable])
-             .filter { attributes[$0] != nil }
-         guard !columns.isEmpty else { return errSecParam }
-         let assignments = columns.enumerated().map { "\($0.element) = ?\($0.offset + 4)" }.joined(separator: ", ")
-         return mutateGenericPassword(query, sql: "UPDATE genp SET \(assignments)",
--                                     values: columns.map { attributes[$0] as CFTypeRef }, singleMatch: true)
-+                                     values: mutationValues(attributes, columns: columns), singleMatch: true)
-     }
- 
-     func deleteGenericPassword(_ query: NSDictionary) -> OSStatus {
-@@ -178,7 +277,11 @@
- 
-     private func mutateGenericPassword(_ query: NSDictionary, sql: String,
-                                        values: [CFTypeRef], singleMatch: Bool) -> OSStatus {
-+        let extraColumns = PlayedAppleDBConstants.attributes[kSecClassGenericPassword]! + [kSecValueData]
-+        guard canConstrain(query, columns: Self.genericPasswordColumns + extraColumns) else { return errSecParam }
-         guard Self.genericPasswordColumns.contains(where: { query[$0] != nil }) else { return errSecItemNotFound }
-+        let conditions = filters(query, columns: extraColumns, after: Self.genericPasswordColumns.count + values.count)
-+        let extraPredicate = conditions.sql.isEmpty ? "" : " AND \(conditions.sql)"
-         var status = errSecIO
-         guard usingDB({ db in
-             if singleMatch && sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) != SQLITE_OK {
-@@ -191,7 +294,7 @@
-             }
-             var statement: OpaquePointer?
-             defer { sqlite3_finalize(statement) }
--            let sql = "\(sql) WHERE \(Self.genericPasswordIdentity)"
-+            let sql = "\(sql) WHERE \(Self.genericPasswordIdentity)\(extraPredicate)"
-             guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK,
-                   let stmt = statement, bindGenericPasswordIdentity(query, to: stmt) else {
-                 return false
-@@ -199,7 +302,8 @@
-             for (index, value) in values.enumerated() {
-                 if !encodeData(stmt: stmt, index: Int32(index + 4), value: value) { return false }
-             }
--            guard sqlite3_step(stmt) == SQLITE_DONE else { return false }
-+            guard bindFilters(conditions.values, after: Self.genericPasswordColumns.count + values.count, to: stmt),
-+                  sqlite3_step(stmt) == SQLITE_DONE else { return false }
-             let changes = sqlite3_changes(db)
-             if changes == 0 {
-                 status = errSecItemNotFound
-@@ -266,38 +370,57 @@
-         return true
-     }
- 
--    func delete(_ attributes: NSDictionary) -> Bool {
 +    func updateStoredItem(_ query: NSDictionary, attributes: NSDictionary, itemID: Data? = nil) -> OSStatus {
-+        guard let tableName = query[kSecClass] as? String,
-+              let primary = PlayedAppleDBConstants.primaries[tableName as CFString],
-+              let secondary = PlayedAppleDBConstants.attributes[tableName as CFString] else { return errSecParam }
++        guard let table = query[kSecClass] as? String,
++              let primary = PlayedAppleDBConstants.primaries[table as CFString],
++              let secondary = PlayedAppleDBConstants.attributes[table as CFString] else { return errSecParam }
 +        let columns = primary + secondary + [kSecValueData]
 +        guard canConstrain(query, columns: columns) else { return errSecParam }
-+        guard itemID != nil || primary.contains(where: { query[$0] != nil }) else { return errSecItemNotFound }
++        let password = table == kSecClassGenericPassword as String
++        guard itemID != nil || (password ? primary : columns).contains(where: { query[$0] != nil }) else { return errSecItemNotFound }
 +        if let flag = attributes[kSecAttrSynchronizable], SynchronizableFilter(flag).boolValue == nil { return errSecParam }
-+        let writable = tableName == kSecClassGenericPassword as String ? secondary + [kSecValueData] : columns
-+        let updatedColumns = (writable + [kSecAttrSynchronizable]).filter { attributes[$0] != nil }
-+        guard !updatedColumns.isEmpty, updatedColumns.count == attributes.count else { return errSecParam }
-+        let assignments = updatedColumns.map { "\($0) = ?" }.joined(separator: ", ")
-+        let values = mutationValues(attributes, columns: updatedColumns)
-+        let conditions = filters(query, columns: columns, after: values.count, itemID: itemID)
-+        return mutate("UPDATE \(tableName) SET \(assignments) WHERE \(conditions.sql)", values: values + conditions.values)
++        let writable = columns + (Self.persistentReferenceClasses.contains(table) ? [kSecAttrSynchronizable] : [])
++        let updated = writable.filter { attributes[$0] != nil }
++        guard !updated.isEmpty, updated.count == attributes.count else { return errSecParam }
++        let values = updated.map { attributes[$0] as CFTypeRef }
++        let assignments = updated.map { "\($0) = ?" }.joined(separator: ", ")
++        let whereClause = filters(query, columns: columns, after: values.count, itemID: itemID, mutation: true)
++        let sql = "UPDATE \(table) SET \(assignments) WHERE \(whereClause.sql)"
++        return mutate(sql, values: values + whereClause.values, checkDuplicates: password && (itemID == nil || updated.contains(where: { primary.contains($0) || $0 == kSecAttrSynchronizable })))
 +    }
 +
 +    func delete(_ attributes: NSDictionary, itemID: Data? = nil) -> OSStatus {
-         guard let tableName = attributes[kSecClass] as? String,
++        guard let table = attributes[kSecClass] as? String,
++              let primary = PlayedAppleDBConstants.primaries[table as CFString],
++              let secondary = PlayedAppleDBConstants.attributes[table as CFString] else { return errSecParam }
++        let columns = primary + secondary + [kSecValueData]
++        guard canConstrain(attributes, columns: columns) else { return errSecParam }
++        let guardColumns = table == kSecClassGenericPassword as String ? primary : columns
++        guard itemID != nil || guardColumns.contains(where: { attributes[$0] != nil }) else { return errSecItemNotFound }
++        let conditions = filters(attributes, columns: columns, after: 0, itemID: itemID, mutation: true)
++        return mutate("DELETE FROM \(table) WHERE \(conditions.sql)", values: conditions.values, checkDuplicates: false)
++    }
++
++    private func mutate(_ sql: String, values: [CFTypeRef], checkDuplicates: Bool) -> OSStatus {
++        var status = errSecIO
++        guard usingDB({ db in
++            if checkDuplicates && sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) != SQLITE_OK { return false }
++            defer { if checkDuplicates && status != errSecSuccess { sqlite3_exec(db, "ROLLBACK", nil, nil, nil) } }
+             var statement: OpaquePointer?
+             defer { sqlite3_finalize(statement) }
+-            let sql = "\(sql) WHERE \(Self.genericPasswordIdentity)"
+-            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK,
+-                  let stmt = statement, bindGenericPasswordIdentity(query, to: stmt) else {
+-                return false
+-            }
+-            for (index, value) in values.enumerated() {
+-                if !encodeData(stmt: stmt, index: Int32(index + 4), value: value) { return false }
+-            }
+-            guard sqlite3_step(stmt) == SQLITE_DONE else { return false }
+-            let changes = sqlite3_changes(db)
+-            if changes == 0 {
+-                status = errSecItemNotFound
+-            } else if singleMatch && changes > 1 {
+-                status = errSecDuplicateItem
+-            } else if !singleMatch || sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK {
+-                status = errSecSuccess
+-            }
++            let returning = checkDuplicates ? " RETURNING rowid" : ""
++            guard sqlite3_prepare_v2(db, sql + returning, -1, &statement, nil) == SQLITE_OK, let stmt = statement,
++                  bindFilters(values, after: 0, to: stmt) else { return false }
++            var rows = [Int64]()
++            var code = sqlite3_step(stmt)
++            while code == SQLITE_ROW {
++                rows.append(sqlite3_column_int64(stmt, 0))
++                code = sqlite3_step(stmt)
++            }
++            if code == SQLITE_CONSTRAINT { status = errSecDuplicateItem; return true }
++            guard code == SQLITE_DONE else { return false }
++            if sqlite3_changes(db) == 0 { status = errSecItemNotFound; return true }
++            if checkDuplicates {
++                // Scope the collision check to changed identities so unrelated legacy duplicates survive.
++                let check = """
++                    SELECT 1 FROM genp a JOIN genp b ON a.rowid != b.rowid
++                    AND COALESCE(a.agrp, ?1) IS COALESCE(b.agrp, ?1)
++                    AND COALESCE(a.acct, '') IS COALESCE(b.acct, '')
++                    AND COALESCE(a.svce, '') IS COALESCE(b.svce, '') AND a.sync IS b.sync
++                    WHERE a.rowid = ?2 LIMIT 1
++                    """
++                var cursor: OpaquePointer?
++                defer { sqlite3_finalize(cursor) }
++                guard sqlite3_prepare_v2(db, check, -1, &cursor, nil) == SQLITE_OK, let cursor,
++                      encodeData(stmt: cursor, index: 1, value: Self.defaultGroup as CFString) else { return false }
++                for row in rows {
++                    sqlite3_reset(cursor)
++                    sqlite3_bind_int64(cursor, 2, row)
++                    switch sqlite3_step(cursor) {
++                    case SQLITE_ROW: status = errSecDuplicateItem; return true
++                    case SQLITE_DONE: break
++                    default: return false
++                    }
++                }
++                guard sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK else { return false }
++            }
++            status = errSecSuccess
+             return true
+         }) else { return errSecIO }
+         return status
+-    }
+-
+-    func update(_ attributes: NSDictionary) -> Bool {
+-        guard let tableName = attributes[kSecClass] as? String,
+-              let primaryColumns = PlayedAppleDBConstants.primaries[tableName as CFString],
+-              let secondaryColumns = PlayedAppleDBConstants.attributes[tableName as CFString] else {
+-            return false
+-        }
+-
+-        var columnsQuery = primaryColumns.map({ "\($0)" })
+-        columnsQuery.append(contentsOf: secondaryColumns.compactMap({
+-            attributes[$0] != nil ? "\($0)" : nil
+-        }))
+-        columnsQuery.append(contentsOf: PlayedAppleDBConstants.values.compactMap({
+-            attributes[$0] != nil ? "\($0)" : nil
+-        }))
+-
+-        let updateValues = columnsQuery.map({ attributes[$0] as CFTypeRef })
+-
+-        let updateColumns = columnsQuery.map({ return "\($0) = ?" }).joined(separator: ", ")
+-        let updateWhere = primaryColumns.compactMap({
+-            guard let attr = attributes[$0] else { return nil }
+-            if CFGetTypeID(attr as CFTypeRef) == CFDataGetTypeID(),
+-               let string = (attr as? Data).map({ return String(data: $0, encoding: .utf8) }) {
+-                return "\($0) LIKE '\(string!)'" // \0 does not exists in db due to casting
+-            }
+-            return "\($0) = '\(attr)'"
+-        }).joined(separator: " AND ")
+-
+-        let updateQuery = "UPDATE \(tableName) SET \(updateColumns) WHERE \(updateWhere)"
+-        var stmt: OpaquePointer?
+-
+-        guard usingDB({ sqlite3DB in
+-            defer { sqlite3_finalize(stmt) }
+-            guard sqlite3_prepare(sqlite3DB, updateQuery, -1, &stmt, nil) == SQLITE_OK,
+-                  let stmt = stmt else {
+-                let errorMessage = String(cString: sqlite3_errmsg(sqlite3DB))
+-                PlayKeychain.debugLogger("Failed query \(updateQuery)")
+-                PlayKeychain.debugLogger("Failed to make query: \(errorMessage)")
+-                return false
+-            }
+-
+-            for (index, value) in updateValues.enumerated()
+-            where !encodeData(stmt: stmt, index: Int32(index + 1), value: value) {
+-                let errorMessage = String(cString: sqlite3_errmsg(sqlite3DB))
+-                PlayKeychain.debugLogger("Failed to update into db: \(errorMessage)")
+-                return false
+-            }
+-
+-            return sqlite3_step(stmt) == SQLITE_DONE
+-        }) else { return false }
+-
+-        return true
+-    }
+-
+-    func delete(_ attributes: NSDictionary) -> Bool {
+-        guard let tableName = attributes[kSecClass] as? String,
 -              let primaryColumns = PlayedAppleDBConstants.primaries[tableName as CFString] else {
 -            return false
 -        }
-+              let primaryColumns = PlayedAppleDBConstants.primaries[tableName as CFString],
-+              let secondaryColumns = PlayedAppleDBConstants.attributes[tableName as CFString] else { return errSecParam }
-+        let columns = primaryColumns + secondaryColumns + [kSecValueData]
-+        guard canConstrain(attributes, columns: columns) else { return errSecParam }
-+        guard itemID != nil || columns.contains(where: { attributes[$0] != nil }) else { return errSecItemNotFound }
-+        let conditions = filters(attributes, columns: columns, after: 0, itemID: itemID)
- 
+-
 -        let deleteWhere = primaryColumns.compactMap({
 -            guard let attr = attributes[$0] else { return nil } // use only requested ones
 -            if CFGetTypeID(attr as CFTypeRef) == CFDataGetTypeID(),
@@ -678,9 +1185,7 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 -            }
 -            return "\($0) = '\(attr)'"
 -        }).joined(separator: " AND ")
-+        return mutate("DELETE FROM \(tableName) WHERE \(conditions.sql)", values: conditions.values)
-+    }
- 
+-
 -        let deleteQuery = "DELETE FROM \(tableName) where \(deleteWhere)"
 -        var stmt: OpaquePointer?
 -
@@ -692,43 +1197,33 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 -                PlayKeychain.debugLogger("Failed query \(deleteQuery)")
 -                PlayKeychain.debugLogger("Failed to delte items from db table: \(errorMessage)")
 -                return false
-+    private func mutationValues(_ attributes: NSDictionary, columns: [CFString]) -> [CFTypeRef] {
-+        columns.map { column in
-+            if column == kSecAttrSynchronizable {
-+                return NSNumber(value: SynchronizableFilter(attributes[column]).boolValue ?? false)
-             }
-+            return attributes[column] as CFTypeRef
-+        }
-+    }
- 
+-            }
+-
 -            return sqlite3_step(stmt) == SQLITE_OK
 -        }) else { return false }
 -
 -        return true
-+    private func mutate(_ sql: String, values: [CFTypeRef]) -> OSStatus {
-+        var changes: Int32 = 0
-+        guard usingDB({ db in
-+            var statement: OpaquePointer?
-+            defer { sqlite3_finalize(statement) }
-+            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK,
-+                  let stmt = statement,
-+                  bindFilters(values, after: 0, to: stmt),
-+                  sqlite3_step(stmt) == SQLITE_DONE else { return false }
-+            changes = sqlite3_changes(db)
-+            return true
-+        }) else { return errSecIO }
-+        return changes == 0 ? errSecItemNotFound : errSecSuccess
      }
  
      private func structDB(_ sqlite3DB: OpaquePointer) -> Bool {
-@@ -318,9 +441,45 @@
+@@ -309,16 +321,91 @@
+             let primaryKeysSetting = "PRIMARY KEY (\(value.map({ return "\($0)" }).joined(separator: ", ")))"
+             let createTableQuery = "CREATE TABLE IF NOT EXISTS \(key) (\(columnsSetting), \(primaryKeysSetting));"
+             guard sqlite3_exec(sqlite3DB, createTableQuery, nil, nil, nil) == SQLITE_OK else {
+-                let errorMessage = String(cString: sqlite3_errmsg(sqlite3DB))
+-                PlayKeychain.debugLogger("Failed query \(createTableQuery)")
+-                PlayKeychain.debugLogger("Failed to create db table: \(errorMessage)")
++                PlayKeychain.debugLogger("Failed to create db table")
+                 return false
+             }
+         }
  
          sqlite3_exec(sqlite3DB, "PRAGMA user_version = \(dbVersion)", nil, nil, nil)
  
 -        return true
 +        return ensureLocalColumns(sqlite3DB)
-     }
- 
++    }
++
 +    private func ensureLocalColumns(_ db: OpaquePointer) -> Bool {
 +        let itemID = Self.itemIDColumn
 +        let synchronizable = kSecAttrSynchronizable as String
@@ -736,9 +1231,12 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 +            sqlite3_table_column_metadata(db, nil, table, column, nil, nil, nil, nil, nil) == SQLITE_OK
 +        }
 +
-+        guard !Self.persistentReferenceClasses.allSatisfy({ hasColumn($0, itemID) && hasColumn($0, synchronizable) }) else {
-+            return true
++        func syncIsPrimary() -> Bool {
++            var primary: Int32 = 0
++            return sqlite3_table_column_metadata(db, nil, "genp", "sync", nil, nil, nil, &primary, nil) == SQLITE_OK && primary != 0
 +        }
++        if syncIsPrimary() && hasColumn("keys", "cdat") && hasColumn("keys", "mdat") &&
++            Self.persistentReferenceClasses.allSatisfy({ hasColumn($0, itemID) && hasColumn($0, synchronizable) }) { return true }
 +        guard sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else { return false }
 +        var committed = false
 +        defer { if !committed { sqlite3_exec(db, "ROLLBACK", nil, nil, nil) } }
@@ -761,14 +1259,50 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 +                guard sqlite3_exec(db, migration, nil, nil, nil) == SQLITE_OK else { return false }
 +            }
 +        }
++        for column in ["cdat", "mdat"] where !hasColumn("keys", column) {
++            guard sqlite3_exec(db, "ALTER TABLE keys ADD COLUMN \(column) TEXT", nil, nil, nil) == SQLITE_OK else { return false }
++        }
++        if !syncIsPrimary() && !migratePasswordIdentity(db) { return false }
++        for table in Self.persistentReferenceClasses {
++            let backfill = "UPDATE \(table) SET cdat = COALESCE(cdat, strftime('%s', 'now') - 978307200), mdat = COALESCE(mdat, cdat, strftime('%s', 'now') - 978307200) WHERE cdat IS NULL OR mdat IS NULL"
++            guard sqlite3_exec(db, backfill, nil, nil, nil) == SQLITE_OK else { return false }
++        }
 +        committed = sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK
 +        return committed
 +    }
 +
++    // Keep the original column definitions, rowids, opaque PTK1 identifiers and user-defined schema objects.
++    private func migratePasswordIdentity(_ db: OpaquePointer) -> Bool {
++        var objects = [String]()
++        var statement: OpaquePointer?
++        let query = "SELECT sql FROM sqlite_master WHERE tbl_name='genp' AND sql IS NOT NULL ORDER BY type='table' DESC"
++        guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK else { return false }
++        var step = sqlite3_step(statement)
++        while step == SQLITE_ROW {
++            objects.append(String(cString: sqlite3_column_text(statement, 0)))
++            step = sqlite3_step(statement)
++        }
++        sqlite3_finalize(statement)
++        guard step == SQLITE_DONE, let schema = objects.first, let start = schema.firstIndex(of: "("),
++              let primary = schema.range(of: #"(?i)PRIMARY\s+KEY\s*\(\s*agrp\s*,\s*acct\s*,\s*svce\s*\)"#, options: .regularExpression) else { return false }
++        var replacement = schema
++        replacement.replaceSubrange(primary, with: "PRIMARY KEY (agrp, acct, svce, sync)")
++        var columns = [String]()
++        guard sqlite3_prepare_v2(db, "SELECT * FROM genp LIMIT 0", -1, &statement, nil) == SQLITE_OK else { return false }
++        for index in 0..<sqlite3_column_count(statement) {
++            let name = String(cString: sqlite3_column_name(statement, index))
++            columns.append("\"" + name.replacingOccurrences(of: "\"", with: "\"\"") + "\"")
++        }
++        sqlite3_finalize(statement)
++        let names = columns.joined(separator: ", ")
++        let statements = ["CREATE TABLE pt_genp_new " + String(replacement[start...]),
++                          "INSERT INTO pt_genp_new(rowid, \(names)) SELECT rowid, \(names) FROM genp", "DROP TABLE genp",
++                          "ALTER TABLE pt_genp_new RENAME TO genp"] + objects.dropFirst()
++        return statements.allSatisfy { sqlite3_exec(db, $0, nil, nil, nil) == SQLITE_OK }
+     }
+ 
      private func usingDB(_ callback: (OpaquePointer) -> Bool) -> Bool {
-         dbLock.wait()
-         defer { dbLock.signal() }
-@@ -369,12 +528,16 @@
+@@ -369,12 +456,18 @@
          switch CFGetTypeID(value) {
          case CFStringGetTypeID():
              let string = value as! String // swiftlint:disable:this force_cast
@@ -786,10 +1320,12 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 +        case CFNumberGetTypeID(), CFBooleanGetTypeID():
 +            guard let number = value as? NSNumber else { return false }
 +            result = sqlite3_bind_text(stmt, index, number.stringValue, -1, sqliteTransient)
++        case CFDateGetTypeID():
++            result = sqlite3_bind_text(stmt, index, String((value as! Date).timeIntervalSinceReferenceDate), -1, sqliteTransient)
          case CFNullGetTypeID():
              result = sqlite3_bind_null(stmt, index)
          default:
-@@ -389,10 +552,12 @@
+@@ -389,10 +482,12 @@
          switch sqlite3_column_type(stmt, index) {
          case SQLITE_TEXT:
              guard let ptr = sqlite3_column_text(stmt, index) else { return nil }
@@ -797,14 +1333,14 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDB.swift b/PlayTools/MysticRunes/P
 +            let size = CFIndex(sqlite3_column_bytes(stmt, index))
 +            return CFStringCreateWithBytes(nil, ptr, size, CFStringBuiltInEncodings.UTF8.rawValue, false)
          case SQLITE_BLOB:
--            guard let ptr = sqlite3_column_blob(stmt, index) else { return nil }
-             let size = sqlite3_column_bytes(stmt, index)
++            let size = sqlite3_column_bytes(stmt, index)
 +            if size == 0 { return Data() as CFData }
-+            guard let ptr = sqlite3_column_blob(stmt, index) else { return nil }
+             guard let ptr = sqlite3_column_blob(stmt, index) else { return nil }
+-            let size = sqlite3_column_bytes(stmt, index)
              return CFDataCreate(nil, ptr, CFIndex(size))
          case SQLITE_NULL:
              return nil
-@@ -401,4 +566,11 @@
+@@ -401,4 +496,11 @@
              return nil
          }
      }
@@ -828,7 +1364,16 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDBConstants.swift b/PlayTools/Myst
      static let primaries = [
          kSecClassGenericPassword: [
              kSecAttrAccessGroup,
-@@ -107,6 +107,11 @@
+@@ -88,6 +88,8 @@
+             kSecAttrPublicKeyHash
+         ],
+         kSecClassKey: [
++            kSecAttrCreationDate,
++            kSecAttrModificationDate,
+             kSecAttrAccessible,
+             kSecAttrLabel,
+             kSecAttrIsPermanent,
+@@ -107,6 +109,11 @@
              kSecAttrPublicKeyHash
          ]
      ]
@@ -840,3 +1385,120 @@ diff --git a/PlayTools/MysticRunes/PlayedAppleDBConstants.swift b/PlayTools/Myst
      static let values = [
          kSecValueData,
          kSecValueRef,
+diff --git a/PlayTools/PlayLoader.m b/PlayTools/PlayLoader.m
+--- a/PlayTools/PlayLoader.m
++++ b/PlayTools/PlayLoader.m
+@@ -110,7 +110,29 @@
+ // Interpose Apple Keychain functions (SecItemCopyMatching, SecItemAdd, SecItemUpdate, SecItemDelete)
+ // This allows us to intercept keychain requests and return our own data
+ 
+-// Use the implementations from PlayKeychain
++// Only fixed identifiers are eligible for diagnostics. Never format an input dictionary or result.
++static void pt_trace(const char *api, CFDictionaryRef input, OSStatus status, CFTypeRef result) {
++    if (![[PlaySettings shared] playChainDebugging]) return;
++    NSDictionary *query = (__bridge NSDictionary *)input;
++    NSArray *classes = @[@"genp", @"keys", @"inet", @"cert", @"idnt"];
++    NSUInteger index = query[@"class"] ? [classes indexOfObject:query[@"class"]] : NSNotFound;
++    NSString *kind = index == NSNotFound ? @"other" : classes[index];
++    NSMutableArray *names = [NSMutableArray array];
++    for (NSString *field in @[@"acct", @"svce", @"agrp", @"gena", @"sync", @"pdmn", @"accc", @"labl",
++                              @"atag", @"klbl", @"kcls", @"type", @"bsiz", @"tkid", @"private", @"public",
++                              @"v_Data", @"v_Ref", @"v_PersistentRef", @"r_Data", @"r_Ref", @"r_PersistentRef", @"r_Attributes"]) {
++        if ([field hasPrefix:@"r_"]) {
++            if ([query[field] isKindOfClass:NSNumber.class] && [query[field] boolValue]) [names addObject:field];
++        } else if (query[field]) [names addObject:field];
++    }
++    id limit = query[@"m_Limit"];
++    NSString *shape = !limit ? @"default" : [limit isEqual:@"m_LimitOne"] ? @"one" : [limit isEqual:@"m_LimitAll"] ? @"all" :
++        [limit isKindOfClass:NSNumber.class] ? @"number" : @"other";
++    long count = !result ? 0 : CFGetTypeID(result) == CFArrayGetTypeID() ? CFArrayGetCount(result) : 1;
++    NSLog(@"PC-TRACE %s class=%@ fields=%@ limit=%@ status=%d count=%ld", api, kind,
++          [names componentsJoinedByString:@","], shape, (int)status, count);
++}
++
+ static OSStatus pt_SecItemCopyMatching(CFDictionaryRef query, CFTypeRef *result) {
+     OSStatus retval;
+     if ([[PlaySettings shared] playChain]) {
+@@ -118,12 +140,7 @@
+     } else {
+         retval = SecItemCopyMatching(query, result);
+     }
+-    if (result != NULL) {
+-        if ([[PlaySettings shared] playChainDebugging]) {
+-            [PlayKeychain debugLogger:[NSString stringWithFormat:@"SecItemCopyMatching: %@", query]];
+-            [PlayKeychain debugLogger:[NSString stringWithFormat:@"SecItemCopyMatching result: %@", *result]];
+-        }
+-    }
++    pt_trace("SecItemCopyMatching", query, retval, retval == errSecSuccess && result ? *result : NULL);
+     return retval;
+ }
+ 
+@@ -134,12 +151,7 @@
+     } else {
+         retval = SecItemAdd(attributes, result);
+     }
+-    if (result != NULL) {
+-        if ([[PlaySettings shared] playChainDebugging]) {
+-            [PlayKeychain debugLogger: [NSString stringWithFormat:@"SecItemAdd: %@", attributes]];
+-            [PlayKeychain debugLogger: [NSString stringWithFormat:@"SecItemAdd result: %@", *result]];
+-        }
+-    }
++    pt_trace("SecItemAdd", attributes, retval, retval == errSecSuccess && result ? *result : NULL);
+     return retval;
+ }
+ 
+@@ -150,12 +162,7 @@
+     } else {
+         retval = SecItemUpdate(query, attributesToUpdate);
+     }
+-    if (attributesToUpdate != NULL) {
+-        if ([[PlaySettings shared] playChainDebugging]) {
+-            [PlayKeychain debugLogger: [NSString stringWithFormat:@"SecItemUpdate: %@", query]];
+-            [PlayKeychain debugLogger: [NSString stringWithFormat:@"SecItemUpdate attributesToUpdate: %@", attributesToUpdate]];
+-        }
+-    }
++    pt_trace("SecItemUpdate", query, retval, NULL);
+     return retval;
+ 
+ }
+@@ -167,9 +174,7 @@
+     } else {
+         retval = SecItemDelete(query);
+     }
+-    if ([[PlaySettings shared] playChainDebugging]) {
+-        [PlayKeychain debugLogger: [NSString stringWithFormat:@"SecItemDelete: %@", query]];
+-    }
++    pt_trace("SecItemDelete", query, retval, NULL);
+     return retval;
+ }
+ 
+@@ -180,12 +185,7 @@
+     } else {
+         result = SecKeyCreateRandomKey(parameters, (void *)error);
+     }
+-    
+-        if ([[PlaySettings shared] playChainDebugging]) {
+-            [PlayKeychain debugLogger: [NSString stringWithFormat:@"SecKeyCreateRandomKey: %@", parameters]];
+-            [PlayKeychain debugLogger: [NSString stringWithFormat:@"SecKeyCreateRandomKey result: %@", result]];
+-        }
+-    
++    pt_trace("SecKeyCreateRandomKey", parameters, result ? errSecSuccess : (error && *error ? (OSStatus)CFErrorGetCode(*error) : errSecParam), result);
+     return result;
+ }
+ 
+@@ -197,13 +197,7 @@
+     } else {
+         retval = SecKeyGeneratePair(parameters, (void *)publicKey, (void *)privateKey);
+     }
+-    
+-    if ([[PlaySettings shared] playChainDebugging]) {
+-        [PlayKeychain debugLogger: [NSString stringWithFormat:@"SecKeyGeneratePair: %@", parameters]];
+-        [PlayKeychain debugLogger: [NSString stringWithFormat:@"SecKeyGeneratePair public key result: %@", publicKey != NULL ? *publicKey : nil]];
+-        [PlayKeychain debugLogger: [NSString stringWithFormat:@"SecKeyGeneratePair private key result: %@", privateKey != NULL ? *privateKey : nil]];
+-    }
+-    
++    pt_trace("SecKeyGeneratePair", parameters, retval, NULL);
+     return retval;
+ }
+ 
+
