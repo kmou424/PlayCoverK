@@ -94,6 +94,10 @@ struct AppSettingsView: View {
                         Text("settings.tab.bypasses")
                     }
                     .disabled(!(hasPlayTools ?? true))
+                EnhancementsView(settings: $viewModel.settings, hasPlayTools: hasPlayTools == true)
+                    .tabItem {
+                        Text("settings.tab.enhancements")
+                    }
                 MiscView(settings: $viewModel.settings,
                          closeView: $closeView,
                          hasPlayTools: $hasPlayTools,
@@ -530,7 +534,6 @@ struct BypassesView: View {
     @Binding var task: BlockingTask
     @AppStorage("settings.settings.playChain") private var playChain = false
     @AppStorage("settings.settings.playChainDebugging") private var playChainDebugging = false
-    @AppStorage("settings.settings.bypass") private var bypass = false
     @State private var hasIntrospection: Bool
     @State private var hasIosFrameworks: Bool
 
@@ -610,6 +613,91 @@ struct BypassesView: View {
                 _ = await app.changeDyldLibraryPath(set: hasIosFrameworks, path: PlayApp.iosFrameworks)
                 task = .none
             }
+        }
+    }
+}
+
+struct EnhancementsView: View {
+    @Binding var settings: AppSettings
+    var hasPlayTools: Bool
+    @State private var showRiskWarning = false
+    @State private var targetText = ""
+
+    private var targetFPS: Int? {
+        guard let value = Int(targetText), AppSettingsData.unityFPSRange.contains(value) else { return nil }
+        return value
+    }
+
+    private var unlockEnabled: Binding<Bool> {
+        Binding(get: { settings.settings.unityFPSUnlock }, set: { enabled in
+            if enabled && !settings.settings.unityFPSUnlockRiskAccepted {
+                showRiskWarning = true
+            } else {
+                settings.settings.unityFPSUnlock = enabled
+            }
+        })
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle("settings.enhancements.unityFPSUnlock", isOn: unlockEnabled)
+                    .disabled(!hasPlayTools)
+                Text("settings.enhancements.unityFPSHelp")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                if !hasPlayTools {
+                    Text("settings.noPlayTools")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                if settings.settings.unityFPSUnlock {
+                    HStack {
+                        Text("settings.enhancements.unityFPSTarget")
+                        Spacer()
+                        TextField("settings.enhancements.unityFPSTarget", text: $targetText)
+                            .labelsHidden()
+                            .accessibilityLabel(Text("settings.enhancements.unityFPSTarget"))
+                            .frame(width: 100)
+                            .onChange(of: targetText) { _ in
+                                if let targetFPS = targetFPS, targetFPS != settings.settings.unityFPSUnlockTarget {
+                                    settings.settings.unityFPSUnlockTarget = targetFPS
+                                }
+                            }
+                    }
+                    .disabled(!hasPlayTools)
+                    if targetFPS == nil {
+                        Text("settings.enhancements.unityFPSValidation")
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    }
+                    Text("settings.enhancements.unityFPSDisplayHelp")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+        }
+        .onAppear {
+            targetText = String(settings.settings.unityFPSUnlockTarget)
+        }
+        .onChange(of: settings.settings.unityFPSUnlock) { enabled in
+            if enabled {
+                targetText = String(settings.settings.unityFPSUnlockTarget)
+            }
+        }
+        .alert("settings.enhancements.unityFPSWarningTitle", isPresented: $showRiskWarning) {
+            Button("button.Cancel", role: .cancel) {}
+            Button("settings.enhancements.unityFPSWarningConfirm", role: .destructive) {
+                guard hasPlayTools else { return }
+                var data = settings.settings
+                data.unityFPSUnlockRiskAccepted = true
+                data.unityFPSUnlock = true
+                settings.settings = data
+            }
+        } message: {
+            Text("settings.enhancements.unityFPSWarningMessage")
         }
     }
 }

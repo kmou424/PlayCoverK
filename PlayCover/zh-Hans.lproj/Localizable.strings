@@ -14,13 +14,12 @@
 "alert.errorImportKm" = "导入过程中出现问题！";
 
 /* (No Comment) */
-"alert.kmImported" = "键盘映射布局已导入！";
 
 /* (No Comment) */
 "alert.moveAppToApplications.move" = "移进应用程序文件夹";
 
 /* (No Comment) */
-"alert.restart" = "请重启 PlayCover。";
+"alert.restart" = "请重启 PlayCoverK。";
 
 /* (No Comment) */
 "alert.success" = "成功";
@@ -101,7 +100,7 @@
 "playapp.progress.finished" = "安装完成";
 
 /* (No Comment) */
-"playapp.install.installPlayTools" = "正在安装 PlayTools...";
+"playapp.install.installPlayTools" = "正在安装 PlayToolsK...";
 
 /* (No Comment) */
 "playapp.install.signing" = "正在为应用签名...";
@@ -192,13 +191,13 @@
 
 /* (No Comment) */
 "button.Quit" = "退出";
-"error.appProhibited" = "通过 PlayCover 使用这个应用程序很可能会导致帐号被封停！";
+"error.appProhibited" = "通过 PlayCoverK 使用这个应用程序很可能会导致帐号被封停！";
 "settings.title" = "%@ 设定";
 "playapp.exportKmPanel.fieldLabel" = "PlayMap 名称：";
 "sidebar.appLibrary" = "App 库";
 "sidebar.ipaLibrary" = "IPA 资源库";
 "alert.moveAppToApplications.title" = "是否移动至应用程序文件夹？";
-"alert.moveAppToApplications.subtitle" = "PlayCover必须在应用程序文件夹下才能正常运行。点击下方按钮将会自动移动PlayCover至应用程序文件夹。";
+"alert.moveAppToApplications.subtitle" = "PlayCoverK 必须在应用程序文件夹下才能正常运行。点击下方按钮将自动移动 PlayCoverK 至应用程序文件夹。";
 "error.appEncrypted" = "此应用已被加密！请使用未加密的 ipa 文件。 现已不再支持来自 iMazing 的 ipa！";
 "error.appCorrupted" = "此 ipa 文件是错误的。请尝试使用其他 ipa 文件。";
 "settings.tab.info" = "详细信息";
@@ -222,7 +221,6 @@
 "settings.resetSettings" = "重置设定";
 "settings.resetKm" = "重置键盘映射";
 "settings.resetSettingsCompleted" = "设定已被重置为默认值！";
-"settings.resetKmCompleted" = "键盘映射已重置！";
 "settings.tab.misc" = "杂项";
 "settings.toggle.hud" = "启用 Metal 性能面板";
 "settings.info.bundleVersion" = "Bundle 版本号：";
@@ -234,7 +232,7 @@
 "settings.text.detectedResolution" = "已检测到的分辨率：";
 "playapp.add" = "添加应用";
 "alert.wrongFileType.title" = "错误的文件类型!";
-"alert.wrongFileType.subtitle" = "PlayCover 只可以安装有效的 .ipa 文件。";
+"alert.wrongFileType.subtitle" = "PlayCoverK 只可以安装有效的 .ipa 文件。";
 "playapp.addSource" = "添加来源";
 "ipaLibrary.noSources.title" = "尚未添加 IPA 来源";
 "ipaLibrary.noSources.subtitle" = "您目前没有添加 IPA 来源。点击下面的按钮来添加一个。";
@@ -253,7 +251,7 @@
 "error.waitDownload" = "请等待下载完成!";
 "preferences.button.pruneFiles" = "删除未使用的文件";
 "playapp.progress.failed" = "安装失败";
-"alert.supression" = "你可以在 PlayCover 偏好设置中更改";
+"alert.supression" = "你可以在 PlayCoverK 偏好设置中更改";
 "menubar.clearCache" = "清除缓存";
 "preferences.tab.uninstall" = "卸载";
 "preferences.whenUninstalling" = "在卸载同时:";
@@ -265,18 +263,18 @@
 "preferences.prune.alert" = "您确定要删除所有未使用的文件吗？";
 "preferences.prune.message" = "这将删除所有未使用的文件，包括设置、按键映射、授权和应用程序数据";
 "preferences.tab.install" = "安装";
-"preferences.toggle.showInstallPopup" = "显示安装 PlayTools 弹窗";
-"preferences.toggle.alwaysInstallPlayTools" = "总是安装 PlayTools";
-"alert.install.injectPlayTools" = "注入 PlayTools";
+"preferences.toggle.showInstallPopup" = "显示安装 PlayToolsK 弹窗";
+"preferences.toggle.alwaysInstallPlayTools" = "总是安装 PlayToolsK";
+"alert.install.injectPlayTools" = "注入 PlayToolsK";
 "button.Yes" = "是";
 "button.No" = "否";
-"settings.noPlayTools" = "此应用中并无安装 PlayTools";
-"settings.removePlayTools" = "移除 PlayTools";
-"settings.info.playTools" = "已安装 PlayTools：";
+"settings.noPlayTools" = "此应用未安装 PlayToolsK";
+"settings.removePlayTools" = "移除 PlayToolsK";
+"settings.info.playTools" = "已安装 PlayToolsK：";
 "playapp.refreshSources" = "刷新来源";
-"error.appMaliciousProhibited" = "此应用程序在Mac上有恶意行为，使用它会使您的设备处于无法启动的状态，因此它被PlayCover阻止。（正在卸载...)";
-"alert.install.injectPlayToolsQuestion" = "您希望在此应用中注入 PlayTools 吗？";
-"alert.install.playToolsInformative" = "PlayTools 是一个能帮您将键盘按键映射为触屏控制，自定义显示分辨率以及更多的工具，但它有可能使某些应用无法使用";
+"error.appMaliciousProhibited" = "此应用程序在Mac上有恶意行为，使用它会使您的设备处于无法启动的状态，因此它被 PlayCoverK 阻止。（正在卸载...)";
+"alert.install.injectPlayToolsQuestion" = "您希望在此应用中注入 PlayToolsK 吗？";
+"alert.install.playToolsInformative" = "PlayToolsK 是一个能帮您将键盘按键映射为触屏控制，自定义显示分辨率以及更多的工具，但它有可能使某些应用无法使用";
 "configSigning.info.SIPHeader" = "系统完整性保护";
 "configSigning.alert.copied" = "命令已复制！";
 "configSigning.alert.info" = "请在 终端 中粘贴并运行该命令。您的 Mac 之后将重新启动";
@@ -386,3 +384,73 @@
 "ipaLibrary.AlphabeticalSort" = "按字母顺序排列应用来源";
 "alert.install.anyway" = "仍然安装";
 "alert.open.appstore" = "打开 Mac App Store";
+
+"preferences.toggle.showAppStorePopup" = "当应用提供官方 App Store 版本时显示提示";
+"error.invalidUserDylib" = "此文件不是 PlayCoverK 能为该应用架构转换的有效动态库，PlayToolsK 无法加载它。";
+"settings.customPlugins.warningConfirm" = "仍然添加";
+"settings.settings.displayRotation.portrait" = "纵向";
+"settings.deleteKmFailed" = "未能删除按键映射 %@";
+"preferences.popover.malformed.keymap" = "名称格式无效";
+"settings.toggle.ignoreUnityKeyboardInitializationError" = "忽略 Unity 键盘初始化错误";
+"alert.corrupted" = "文件可能已损坏，请重新下载";
+"settings.toggle.disableBuiltinMouse.help" = "禁用应用内置的鼠标支持，以避免点击冲突。";
+"alert.notSpace" = "磁盘空间不足";
+"settings.toggle.limitMotionUpdateFrequency.help" = "限制运动传感器更新频率，避免 CPU 占用过高（常见于 Unity 游戏）。";
+"settings.renameKm" = "重命名按键映射";
+"keymap.title.rename" = "重命名按键映射";
+"alert.version.title" = "有新版本可用";
+"settings.picker.aspectRatio.free" = "自由";
+"settings.toggle.disableBuiltinMouse" = "禁用内置鼠标支持";
+"keymap.default" = "默认";
+"settings.picker.aspectRatio.custom" = "自定义";
+"alert.errorRenameKm" = "重命名按键映射时出错！";
+"sidebar.layoutPicker" = "网格视图布局";
+"alert.quota.limit" = "已达到下载配额上限，可能需要等待 24 小时才能再次下载此文件";
+"keymap.title.empty" = "创建新按键映射";
+"settings.customPlugins.title" = "自定义插件";
+"settings.settings.displayRotation.default" = "默认";
+"preferences.popover.duplicate.keymap" = "名称重复";
+"keymap.title" = "%@ 的按键映射";
+"alert.start.anyway" = "仍然启动";
+"playapp.keymap" = "查看按键映射";
+"alert.version.text" = "%@ 有新版本可用。是否下载？";
+"settings.customPlugins.add" = "添加…";
+"settings.customPlugins.warningTitle" = "添加自定义插件？";
+"keymap.title.import" = "导入按键映射名称";
+"settings.settings.displayRotation.landscapeRight" = "横向（向右）";
+"settings.toggle.hideTitleBar" = "隐藏标题栏";
+"settings.settings.displayRotation.flipFix" = "翻转修复";
+"settings.deleteKm" = "删除按键映射";
+"settings.toggle.checkMicPermissionSync" = "同步检查麦克风权限";
+"settings.toggle.ignoreUnityKeyboardInitializationError.help" = "防止因断言失败（\"[KeyboardDelegate Initialize] called after creating keyboard\"）导致崩溃。";
+"preferences.popover.valid.keymap" = "名称有效";
+"settings.toggle.limitMotionUpdateFrequency" = "限制运动传感器更新频率";
+"settings.defaultKm" = "设为默认";
+"settings.settings.displayRotation" = "设备方向";
+"alert.errorKmCreated" = "创建按键映射时出错！";
+"settings.customPlugins.empty" = "尚未安装自定义插件。";
+"settings.toggle.blockSleepSpamming.help" = "防止应用频繁调用 usleep 导致资源耗尽。";
+"settings.toggle.blockSleepSpamming" = "防止频繁调用 usleep";
+"settings.settings.displayRotation.portraitUpsideDown" = "纵向（倒置）";
+"keymap.sheet.name" = "按键映射名称";
+"settings.toggle.checkMicPermissionSync.help" = "强制同步检查麦克风权限，可修复部分应用误报麦克风权限未授予的问题。";
+"playapp.emptyKm" = "新建";
+"settings.toggle.floatingWindow" = "浮动窗口";
+"settings.picker.adaptiveRes.6" = "可调整大小";
+"settings.customPlugins.warningMessage" = "自定义插件是可以完全访问此应用进程的任意代码，请仅添加来自可信来源的插件。";
+"alert.appstore" = "有 macOS 版本可用";
+
+"settings.text.scaler" = "窗口缩放比例";
+"settings.picker.windowFixMethod.help" = "选择用于修正窗口大小异常的方法。";
+"alert.download.downloadAnyway" = "仍然下载";
+"Ok" = "好";
+
+"settings.tab.enhancements" = "自定义增强";
+"settings.enhancements.unityFPSUnlock" = "Unity 帧率解锁";
+"settings.enhancements.unityFPSTarget" = "目标帧率（FPS）";
+"settings.enhancements.unityFPSValidation" = "请输入 30 至 240 的整数，已保存的上一个有效值会继续生效。";
+"settings.enhancements.unityFPSHelp" = "需要 PlayToolsK 及兼容的 Unity IL2CPP 游戏。更改将在下次启动游戏时生效。";
+"settings.enhancements.unityFPSDisplayHelp" = "实际帧率仍受 macOS 显示器刷新率（包括 ProMotion）、硬件性能及游戏限制。";
+"settings.enhancements.unityFPSWarningTitle" = "解锁 Unity 帧率？";
+"settings.enhancements.unityFPSWarningConfirm" = "仍然启用";
+"settings.enhancements.unityFPSWarningMessage" = "更改帧率可能被反作弊系统检测，导致账号受到处罚；也可能增加发热和耗电，或造成游戏速度异常。兼容性因 Unity 版本和游戏而异。";

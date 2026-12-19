@@ -68,8 +68,8 @@
 "preferences.popover.checking" = "Checking URL";
 "preferences.textfield.url" = "Source URL...";
 "preferences.tab.install" = "Install";
-"preferences.toggle.showInstallPopup" = "Show install PlayTools popup";
-"preferences.toggle.alwaysInstallPlayTools" = "Always install PlayTools";
+"preferences.toggle.showInstallPopup" = "Show install PlayToolsK popup";
+"preferences.toggle.alwaysInstallPlayTools" = "Always install PlayToolsK";
 "preferences.toggle.showAppStorePopup" = "Show an alert if the application has an official AppStore version";
 
 "sidebar.appLibrary" = "App Library";
@@ -81,7 +81,7 @@
 "playapp.download.differentChecksumDesc" = "Expected \"%@\", got \"%@\"";
 "playapp.install.unzip" = "Extracting app from .ipa file...";
 "playapp.install.createWrapper" = "Creating app wrapper...";
-"playapp.install.installPlayTools" = "Installing PlayTools...";
+"playapp.install.installPlayTools" = "Installing PlayToolsK...";
 "playapp.install.signing" = "Signing app...";
 "playapp.install.addToLib" = "Adding app to library...";
 "playapp.install.copy" = "Copying app...";
@@ -96,20 +96,20 @@
 "alert.app.delete" = "All app data will be erased. You may need to download app files again. Do you wish to continue?";
 "alert.app.preferences" = "All in-app preferences will be deleted. Do you wish to continue?";
 "alert.app.clearPlayChain" = "All PlayChain data will be erased. You may need to login to the app again. Do you wish to continue?";
-"alert.restart" = "Please restart PlayCover.";
+"alert.restart" = "Please restart PlayCoverK.";
 "alert.error" = "An error occurred!";
 "alert.success" = "Success";
 "alert.moveAppToApplications.title" = "Move to Applications folder?";
-"alert.moveAppToApplications.subtitle" = "PlayCover must be in the Applications folder to run correctly. Press the button below to move PlayCover automatically.";
+"alert.moveAppToApplications.subtitle" = "PlayCoverK must be in the Applications folder to run correctly. Press the button below to move PlayCoverK automatically.";
 "alert.moveAppToApplications.move" = "Move to Applications folder";
 "alert.legacyImport.title" = "Legacy App Settings Detected!";
 "alert.legacyImport.subtitle" = "Legacy settings and keymapping files were detected. Would you like to convert these files to the new format?";
 "alert.wrongFileType.title" = "Wrong file type!";
-"alert.wrongFileType.subtitle" = "PlayCover can only install valid .ipa files.";
-"alert.install.injectPlayTools" = "Inject PlayTools";
-"alert.install.injectPlayToolsQuestion" = "Do you want to inject PlayTools into this application?";
-"alert.install.playToolsInformative" = "PlayTools is a tool that allows you to bind keys to screen touches, custom display resolutions, and more, but it may break certain apps";
-"alert.supression" = "You can change this in the PlayCover preferences";
+"alert.wrongFileType.subtitle" = "PlayCoverK can only install valid .ipa files.";
+"alert.install.injectPlayTools" = "Inject PlayToolsK";
+"alert.install.injectPlayToolsQuestion" = "Do you want to inject PlayToolsK into this application?";
+"alert.install.playToolsInformative" = "PlayToolsK is a tool that allows you to bind keys to screen touches, custom display resolutions, and more, but it may break certain apps";
+"alert.supression" = "You can change this in the PlayCoverK preferences";
 "alert.differentBundleIdKeymap.message" = "The keymap may have been created for another application.";
 "alert.differentBundleIdKeymap.text" = "Are you sure you want to import this keymap?";
 "alert.power.title" = "Low Power Mode Enabled!";
@@ -147,10 +147,10 @@
 "error.waitDownload" = "Please wait for the current download to finish!";
 "error.appEncrypted" = "This app is encrypted! Please use a decrypted IPA. iMazing IPAs are not supported!";
 "error.appCorrupted" = "Something went wrong with this IPA. Please try to use another IPA file.";
-"error.appProhibited" = "Using this app through PlayCover will likely result in a ban!";
-"error.appMaliciousProhibited" = "This App behaves maliciously on Macs, and using it can leave your device in an unbootable state, therefore it is blocked from PlayCover. (Uninstalling...)";
+"error.appProhibited" = "Using this app through PlayCoverK will likely result in a ban!";
+"error.appMaliciousProhibited" = "This App behaves maliciously on Macs, and using it can leave your device in an unbootable state, therefore it is blocked from PlayCoverK. (Uninstalling...)";
 "error.failedToStripBinary" = "Could not find ARM64 arch in fat binary!";
-"error.invalidUserDylib" = "This file isn't a valid dylib PlayCover can convert for this app's architecture, so PlayTools can't load it.";
+"error.invalidUserDylib" = "This file isn't a valid dylib PlayCoverK can convert for this app's architecture, so PlayToolsK can't load it.";
 
 "menubar.exportToSideloady" = "Export to Sideloadly";
 
@@ -196,7 +196,7 @@
 "settings.toggle.disableDisplaySleep.help" = "Prevent display from turning off while this app is running";
 "settings.toggle.hideTitleBar" = "Hide titlebar";
 "settings.toggle.floatingWindow" = "Floating window";
-"settings.noPlayTools" = "PlayTools is not installed in this app";
+"settings.noPlayTools" = "PlayToolsK is not installed in this app";
 "settings.highResolution" = "High resolution may cause crashing";
 "settings.picker.scaler" = "Resolution Scaler";
 
@@ -214,7 +214,7 @@
 "settings.toggle.checkMicPermissionSync.help" = "Force microphone permission check to be synchronous. Known to fix issues with some apps complaining about microphone permission not being granted";
 
 "settings.applicationCategoryType" = "Application Type";
-"settings.removePlayTools" = "Remove PlayTools";
+"settings.removePlayTools" = "Remove PlayToolsK";
 
 "settings.info.displayName" = "Display name:";
 "settings.info.bundleName" = "Bundle name:";
@@ -222,7 +222,7 @@
 "settings.info.bundleVersion" = "Bundle version:";
 "settings.info.executableName" = "Executable name:";
 "settings.info.minimumOSVersion" = "Minimum OS version:";
-"settings.info.playTools" = "PlayTools installed:";
+"settings.info.playTools" = "PlayToolsK installed:";
 "settings.info.url" = "URL:";
 "settings.info.alias" = "Alias:";
 
@@ -236,7 +236,7 @@
 "settings.deleteKmFailed" = "Keymap %@ failed to delete";
 
 "notification.appInstalled" = "App installed!";
-"notification.appInstalled.message" = "Check it out in PlayCover!";
+"notification.appInstalled.message" = "Check it out in PlayCoverK!";
 
 "menubar.log.copy" = "Copy Logs";
 "menubar.documentation" = "Documentation";
@@ -345,4 +345,19 @@
 "alert.start.anyway" = "Start Anyway";
 "alert.version.title" = "New Version Available";
 "alert.version.text" = "A new version for %@ is available. Do you want to download it?";
+
+"settings.text.scaler" = "Window scale";
+"settings.picker.windowFixMethod.help" = "Choose the method used to correct an incorrectly sized window.";
+"alert.download.downloadAnyway" = "Download Anyway";
+"Ok" = "OK";
+
+"settings.tab.enhancements" = "Enhancements";
+"settings.enhancements.unityFPSUnlock" = "Unlock Unity FPS";
+"settings.enhancements.unityFPSTarget" = "Target FPS";
+"settings.enhancements.unityFPSValidation" = "Enter a whole number from 30 to 240. The last valid value remains saved.";
+"settings.enhancements.unityFPSHelp" = "Requires PlayToolsK and a compatible Unity IL2CPP game. Changes take effect the next time the game starts.";
+"settings.enhancements.unityFPSDisplayHelp" = "Actual FPS is limited by the macOS display refresh rate (including ProMotion), hardware performance and the game.";
+"settings.enhancements.unityFPSWarningTitle" = "Unlock Unity FPS?";
+"settings.enhancements.unityFPSWarningConfirm" = "Enable Anyway";
+"settings.enhancements.unityFPSWarningMessage" = "Changing the frame rate may be detected by anti-cheat systems and lead to account penalties. It can increase heat and power use or cause abnormal game speed. Compatibility varies by Unity version and game.";
 

@@ -22,7 +22,7 @@ struct AppSettingsData: Codable {
     var resolution = 1
     var aspectRatio = 1
     var notch: Bool = NSScreen.hasNotch()
-    var bypass = false
+    var bypass = true
     var discordActivity = DiscordActivity()
     var version = "3.0.0"
     var playChain = true
@@ -52,6 +52,11 @@ struct AppSettingsData: Codable {
     var resizableAspectRatioHeight = 0
     var blockSleepSpamming = false
     var ignoreUnityKeyboardInitializationError = false
+    var unityFPSUnlock = false
+    var unityFPSUnlockTarget = 120
+    var unityFPSUnlockRiskAccepted = false
+
+    static let unityFPSRange = 30...240
 
     init() {}
 
@@ -70,7 +75,7 @@ struct AppSettingsData: Codable {
         resolution = try container.decodeIfPresent(Int.self, forKey: .resolution) ?? 1
         aspectRatio = try container.decodeIfPresent(Int.self, forKey: .aspectRatio) ?? 1
         notch = try container.decodeIfPresent(Bool.self, forKey: .notch) ?? NSScreen.hasNotch()
-        bypass = try container.decodeIfPresent(Bool.self, forKey: .bypass) ?? false
+        bypass = try container.decodeIfPresent(Bool.self, forKey: .bypass) ?? true
         discordActivity = try container.decodeIfPresent(DiscordActivity.self,
                                                         forKey: .discordActivity) ?? DiscordActivity()
         version = try container.decodeIfPresent(String.self, forKey: .version) ?? "3.0.0"
@@ -95,6 +100,11 @@ struct AppSettingsData: Codable {
         blockSleepSpamming = try container.decodeIfPresent(Bool.self, forKey: .blockSleepSpamming) ?? false
         ignoreUnityKeyboardInitializationError = try container.decodeIfPresent(
             Bool.self, forKey: .ignoreUnityKeyboardInitializationError) ?? false
+        unityFPSUnlockRiskAccepted = try container.decodeIfPresent(Bool.self, forKey: .unityFPSUnlockRiskAccepted) ?? false
+        unityFPSUnlock = (try container.decodeIfPresent(Bool.self, forKey: .unityFPSUnlock) ?? false)
+            && unityFPSUnlockRiskAccepted
+        let target = try container.decodeIfPresent(Int.self, forKey: .unityFPSUnlockTarget) ?? 120
+        unityFPSUnlockTarget = min(max(target, Self.unityFPSRange.lowerBound), Self.unityFPSRange.upperBound)
     }
 }
 
