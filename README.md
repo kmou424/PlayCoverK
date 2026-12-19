@@ -64,7 +64,7 @@ If you have an Intel Mac, you can explore alternatives like Bootcamp or emulator
 
 ### Download
 
-You can download stable releases [here](https://github.com/PlayCover/PlayCover/releases), or build from source by following the instructions in the Documentation.
+You can download upstream stable releases [here](https://github.com/PlayCover/PlayCover/releases). See the [PlayCoverK development documentation](docs/README.md) to build this fork from source.
 
 ### Documentation
 
