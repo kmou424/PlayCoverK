@@ -7,7 +7,7 @@
 +import QuartzCore
  import UIKit
  
-@@ -99,8 +102,117 @@
+@@ -99,8 +102,114 @@
      @objc lazy var blockSleepSpamming = settingsData.blockSleepSpamming
  
      @objc lazy var ignoreUnityKeyboardInitializationError = settingsData.ignoreUnityKeyboardInitializationError
@@ -108,17 +108,14 @@
 +
 +private extension CADisplayLink {
 +    @objc dynamic func playcoverPreferredFramesPerSecond(_ requested: Int) {
-+        playcoverPreferredFramesPerSecond(min(max(requested, UnityFPSUnlock.displayLinkTarget), 240))
++        playcoverPreferredFramesPerSecond(UnityFPSUnlock.displayLinkTarget)
 +    }
 +
 +    @available(iOS 15.0, macCatalyst 15.0, *)
 +    @objc dynamic func playcoverPreferredFrameRateRange(_ requested: CAFrameRateRange) {
 +        let target = Float(UnityFPSUnlock.displayLinkTarget)
-+        let maximum = requested.maximum.isFinite ? min(max(requested.maximum, target), 240) : target
-+        let minimum = requested.minimum.isFinite ? min(max(requested.minimum, 30), maximum) : 30
-+        let requestedPreferred = requested.preferred ?? target
-+        let preferred = requestedPreferred.isFinite ? min(max(requestedPreferred, target, minimum), maximum) : max(target, minimum)
-+        playcoverPreferredFrameRateRange(CAFrameRateRange(minimum: minimum, maximum: maximum, preferred: preferred))
++        let minimum = min(Float(30), target)
++        playcoverPreferredFrameRateRange(CAFrameRateRange(minimum: minimum, maximum: target, preferred: target))
 +    }
 +}
 +
