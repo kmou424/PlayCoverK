@@ -78,7 +78,7 @@ verified_playtools="$verified_frameworks/PlayToolsK.framework"
 for executable in "$verified_app/Contents/MacOS/PlayCoverK" \
                   "$verified_playtools/PlayToolsK" \
                   "$verified_playtools/PlugIns/AKInterface.bundle/Contents/MacOS/AKInterface"; do
-    /usr/bin/lipo -verify_arch arm64 "$executable"
+    /usr/bin/lipo "$executable" -verify_arch arm64
 done
 verify --deep --verbose=2 "$verified_playtools/PlugIns/AKInterface.bundle"
 verify --deep --verbose=2 "$verified_playtools"
