@@ -15,6 +15,20 @@ xcodebuild -project PlayCover.xcodeproj -scheme PlayCover \
 
 The app is at `build/PlayCoverK/Build/Products/Release/PlayCover.app`. Look for `PlayTools.framework` in `Contents/Frameworks` and `PlayTools-build.txt` under the target intermediates. The latter lists source, patch, dependency lock and input binary hashes before the embedding phase performs the existing Mach-O platform conversion.
 
+## Package an app for local testing
+
+On the macOS build host, use the app built above or a trusted local build ZIP with `PlayCover.app` at its root. Choose a new filename in an existing output directory.
+
+```sh
+bash Scripts/package-local-app.sh \
+  build/PlayCoverK/Build/Products/Release/PlayCover.app \
+  build/PlayCover-local-signed.zip
+```
+
+The script signs a temporary copy from the inner bundles out, then expands the new ZIP and verifies its signatures and required arm64 executables before publishing it. It preserves the input and refuses to replace existing output. The local app is ad hoc signed, with the Release entitlement file and the unsigned build’s runtime settings. Its ZIP is intended for local testing and has no Developer ID signature or notarization. Fastlane handles Developer ID signing and notarization for distribution.
+
+## Build PlayTools alone
+
 To build only the unsigned dependency, run the same entry point used by Xcode.
 
 ```sh
