@@ -1,5 +1,7 @@
 # PlayCoverK development
 
-- [Build PlayCoverK with PlayTools](build.md)
+- [Build PlayCoverK with PlayToolsK](build.md)
+- [Move data between PlayCover and PlayCoverK](migration.md)
+- [Enhanced Edition v1](proposals/implemented/2026-12-19-enhanced-edition/proposal.md)
 - [PlayChain compatibility change](proposals/implemented/2026-12-19-playchain-login/proposal.md)
 - [Research](research/README.md)
