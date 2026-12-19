@@ -73,8 +73,6 @@
 +    var redirectAppGroupContainers: Bool? = false
 +    var redirectAppGroupDefaults: Bool? = false
  }
-diff --git a/PlayTools/PlayAppGroupRedirection.m b/PlayTools/PlayAppGroupRedirection.m
-new file mode 100644
 --- /dev/null
 +++ b/PlayTools/PlayAppGroupRedirection.m
 @@ -0,0 +1,110 @@

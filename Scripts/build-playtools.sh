@@ -22,6 +22,7 @@ patches=(playchain.patch playchain-google-auth.patch unity-fps.patch webview-ide
 for patch in "${patches[@]}"; do
     git -C "$source" apply "$patch_dir/$patch"
 done
+test -f "$source/PlayTools/PlayAppGroupRedirection.m"
 
 swiftpm="$source/PlayTools.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"
 mkdir -p "$swiftpm"
