@@ -17,7 +17,10 @@ printf '%s  %s\n' "$archive_sha256" "$archive" | shasum -a 256 -c -
 tar -xzf "$archive" -C "$work"
 source="$work/PlayTools-$revision"
 patch_dir="$scripts/PlayTools"
-git -C "$source" apply "$patch_dir/playchain.patch"
+patches=(playchain.patch unity-fps.patch webview-identity.patch paths-isolation.patch)
+for patch in "${patches[@]}"; do
+    git -C "$source" apply "$patch_dir/$patch"
+done
 
 swiftpm="$source/PlayTools.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"
 mkdir -p "$swiftpm"
@@ -33,8 +36,8 @@ cp "$patch_dir/swiftpm-lock.json" "$swiftpm/Package.resolved"
     CODE_SIGNING_ALLOWED=NO FASTLANE=1 build
 
 products="$work/DerivedData/Build/Products"
-framework="$products/Release-iphoneos/PlayTools.framework"
-test -f "$framework/PlayTools"
+framework="$products/Release-iphoneos/PlayToolsK.framework"
+test -f "$framework/PlayToolsK"
 test -f "$products/Release/AKInterface.bundle/Contents/MacOS/AKInterface"
 mkdir -p "$framework/PlugIns"
 rm -rf "$framework/PlugIns/AKInterface.bundle"
@@ -43,10 +46,10 @@ ditto "$products/Release/AKInterface.bundle" "$framework/PlugIns/AKInterface.bun
 {
     printf 'PlayTools revision %s\n' "$revision"
     printf 'Upstream archive SHA-256 %s\n' "$archive_sha256"
-    (cd "$patch_dir" && shasum -a 256 playchain.patch swiftpm-lock.json)
-    (cd "$framework" && shasum -a 256 PlayTools PlugIns/AKInterface.bundle/Contents/MacOS/AKInterface)
+    (cd "$patch_dir" && shasum -a 256 "${patches[@]}" swiftpm-lock.json)
+    (cd "$framework" && shasum -a 256 PlayToolsK PlugIns/AKInterface.bundle/Contents/MacOS/AKInterface)
 } > "$work/PlayTools-build.txt"
 
-rm -rf "$output/PlayTools.framework"
-mv "$framework" "$output/PlayTools.framework"
+rm -rf "$output/PlayToolsK.framework"
+mv "$framework" "$output/PlayToolsK.framework"
 mv "$work/PlayTools-build.txt" "$output/PlayTools-build.txt"

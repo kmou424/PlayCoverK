@@ -51,7 +51,7 @@ class PlayApp: BaseApp {
     // MARK: - Paths / Singletons
     static let aliasDirectory = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Applications")
-        .appendingPathComponent("PlayCover")
+        .appendingPathComponent("PlayCoverK")
 
     lazy var aliasURL = PlayApp.aliasDirectory.appendingPathComponent(name).appendingPathExtension("app")
     lazy var playChainURL = KeyCover.playChainPath.appendingPathComponent(info.bundleIdentifier)
@@ -97,7 +97,7 @@ class PlayApp: BaseApp {
             await unlockKeyCover()
 
             if try !PlayTools.isInstalled() {
-                Log.shared.error("PlayTools are not installed! Please move PlayCover.app into Applications!")
+                Log.shared.error("PlayToolsK is not installed! Please move PlayCoverK.app into Applications!")
             } else if try !Macho.isMachoValidArch(executable) {
                 Log.shared.error("The app threw an error during conversion.")
             } else {

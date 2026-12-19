@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>PlayCover</string>
+	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -79,11 +79,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © PlayCover Community Edition</string>
 	<key>NSSystemAdministrationUsageDescription</key>
-	<string>PlayCover needs to read files to save apps</string>
-	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/PlayCover/PlayCover/update/appcast.xml</string>
-	<key>SUPublicEDKey</key>
-	<string>YzgQIwegeMGJxhosWRn/1IyEeEe385xcKE3cXeewlK0=</string>
+	<string>PlayCoverK needs to read files to save apps</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
@@ -96,7 +92,7 @@
 			<key>UTTypeIcons</key>
 			<dict/>
 			<key>UTTypeIdentifier</key>
-			<string>io.playcover.PlayCover-playmap</string>
+			<string>moe.kmou424.PlayCoverK-playmap</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>

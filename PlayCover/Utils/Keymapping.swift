@@ -9,6 +9,8 @@ import Foundation
 import UniformTypeIdentifiers
 
 class Keymapping {
+    private static let playmapType = UTType(exportedAs: "moe.kmou424.PlayCoverK-playmap")
+
     static var keymappingDir: URL {
         let keymappingFolder = PlayTools.playCoverContainer.appendingPathComponent("Keymapping")
         if !FileManager.default.fileExists(atPath: keymappingFolder.path) {
@@ -210,7 +212,7 @@ class Keymapping {
         openPanel.allowsMultipleSelection = false
         openPanel.canChooseDirectories = false
         openPanel.canCreateDirectories = true
-        openPanel.allowedContentTypes = [UTType(exportedAs: "io.playcover.PlayCover-playmap")]
+        openPanel.allowedContentTypes = [Self.playmapType]
         openPanel.title = NSLocalizedString("playapp.importKm", comment: "")
 
         openPanel.begin { result in
@@ -260,7 +262,7 @@ class Keymapping {
         savePanel.title = NSLocalizedString("playapp.exportKm", comment: "")
         savePanel.nameFieldLabel = NSLocalizedString("playapp.exportKmPanel.fieldLabel", comment: "")
         savePanel.nameFieldStringValue = info.displayName
-        savePanel.allowedContentTypes = [UTType(exportedAs: "io.playcover.PlayCover-playmap")]
+        savePanel.allowedContentTypes = [Self.playmapType]
         savePanel.canCreateDirectories = true
         savePanel.isExtensionHidden = false
 

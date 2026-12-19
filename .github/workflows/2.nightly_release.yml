@@ -33,6 +33,9 @@ jobs:
         run: fastlane nightly
         env:
           MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+          MATCH_GIT_URL: ${{ vars.MATCH_GIT_URL }}
+          FASTLANE_USER: ${{ vars.FASTLANE_USER }}
+          PLAYCOVERK_TEAM_ID: ${{ vars.PLAYCOVERK_TEAM_ID }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: 120 # x86 is slooooooow
 
@@ -45,14 +48,14 @@ jobs:
       - name: Create DMG
         shell: bash
         run: |
-          npx create-dmg ./output/PlayCover.app ./output
-          mv ./output/*.dmg ./output/PlayCover_nightly_${{ github.run_number }}.dmg
+          npx create-dmg ./output/PlayCoverK.app ./output
+          mv ./output/*.dmg ./output/PlayCoverK_nightly_${{ github.run_number }}.dmg
 
       - name: Notarize DMG
         continue-on-error: true
         shell: bash
         run: |
-          fastlane notarize_dmg package:output/PlayCover_nightly_${{ github.run_number }}.dmg
+          fastlane notarize_dmg package:output/PlayCoverK_nightly_${{ github.run_number }}.dmg
 
       - name: Clean Up
         shell: bash
@@ -61,5 +64,5 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: PlayCover_nightly_${{ github.run_number }}.dmg
-          path: output/PlayCover_nightly_${{ github.run_number }}.dmg
+          name: PlayCoverK_nightly_${{ github.run_number }}.dmg
+          path: output/PlayCoverK_nightly_${{ github.run_number }}.dmg

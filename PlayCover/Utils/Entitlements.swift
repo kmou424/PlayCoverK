@@ -171,13 +171,13 @@ class Entitlements {
         kTCCServiceSystemPolicyDocumentsFolder
         """
 
+    private static let configDirectory = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".config")
+        .appendingPathComponent("PlayCoverK")
+
     public static func getDefaultRules() throws -> PlayRules {
         var path: URL
-        let yamlURL = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config")
-            .appendingPathComponent("PlayCover")
-            .appendingPathComponent("default")
-            .appendingPathExtension("yaml")
+        let yamlURL = configDirectory.appendingPathComponent("default").appendingPathExtension("yaml")
         if FileManager.default.fileExists(atPath: yamlURL.path) {
             path = yamlURL
         } else if let bpath = Bundle.main.path(forResource: "default", ofType: "yaml") {
@@ -199,11 +199,7 @@ class Entitlements {
 
     public static func getBundleRules(_ bundleID: String) throws -> PlayRules? {
         var path: URL
-        let yamlURL = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config")
-            .appendingPathComponent("PlayCover")
-            .appendingPathComponent(bundleID)
-            .appendingPathExtension("yaml")
+        let yamlURL = configDirectory.appendingPathComponent(bundleID).appendingPathExtension("yaml")
         if FileManager.default.fileExists(atPath: yamlURL.path) {
             path = yamlURL
         } else if let bpath = Bundle.main.path(forResource: bundleID, ofType: "yaml") {

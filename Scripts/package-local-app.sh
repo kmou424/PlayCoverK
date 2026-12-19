@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# != 2 || "$2" != *.zip ]]; then
-    echo "Usage: $0 <PlayCover.app or input.zip> <output.zip>" >&2
+    echo "Usage: $0 <PlayCoverK.app or input.zip> <output.zip>" >&2
     exit 2
 fi
 
@@ -35,7 +35,7 @@ work=$(mktemp -d "$output_dir/.playcover-signing.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 
-app="$work/input/PlayCover.app"
+app="$work/input/PlayCoverK.app"
 if [[ -d "$input" ]]; then
     /usr/bin/ditto "$input" "$app"
 else
@@ -51,19 +51,9 @@ verify() {
 }
 
 frameworks="$app/Contents/Frameworks"
-playtools="$frameworks/PlayTools.framework"
-sparkle="$frameworks/Sparkle.framework"
+playtools="$frameworks/PlayToolsK.framework"
 sign "$playtools/PlugIns/AKInterface.bundle"
 sign "$playtools"
-
-# Keep Sparkle's runtime options and entitlements when replacing its signatures.
-for item in "$sparkle/Versions/Current/Autoupdate" \
-            "$sparkle/Versions/Current/Updater.app" \
-            "$sparkle/Versions/Current/XPCServices/Downloader.xpc" \
-            "$sparkle/Versions/Current/XPCServices/Installer.xpc" \
-            "$sparkle"; do
-    sign --options runtime --preserve-metadata=identifier,entitlements "$item"
-done
 
 # Xcode can embed signed Swift runtime libraries of its own.
 shopt -s nullglob
@@ -80,20 +70,14 @@ mkdir "$work/archive"
 archive="$work/archive/$output_name"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$archive"
 /usr/bin/ditto -x -k "$archive" "$work/check"
-verified_app="$work/check/PlayCover.app"
+verified_app="$work/check/PlayCoverK.app"
 verified_frameworks="$verified_app/Contents/Frameworks"
-verified_playtools="$verified_frameworks/PlayTools.framework"
-verified_sparkle="$verified_frameworks/Sparkle.framework/Versions/Current"
+verified_playtools="$verified_frameworks/PlayToolsK.framework"
 
 # codesign can validate an executable bundle with its binary missing as a resource bundle.
-for executable in "$verified_app/Contents/MacOS/PlayCover" \
-                  "$verified_playtools/PlayTools" \
-                  "$verified_playtools/PlugIns/AKInterface.bundle/Contents/MacOS/AKInterface" \
-                  "$verified_sparkle/Sparkle" \
-                  "$verified_sparkle/Autoupdate" \
-                  "$verified_sparkle/Updater.app/Contents/MacOS/Updater" \
-                  "$verified_sparkle/XPCServices/Downloader.xpc/Contents/MacOS/Downloader" \
-                  "$verified_sparkle/XPCServices/Installer.xpc/Contents/MacOS/Installer"; do
+for executable in "$verified_app/Contents/MacOS/PlayCoverK" \
+                  "$verified_playtools/PlayToolsK" \
+                  "$verified_playtools/PlugIns/AKInterface.bundle/Contents/MacOS/AKInterface"; do
     /usr/bin/lipo -verify_arch arm64 "$executable"
 done
 verify --deep --verbose=2 "$verified_playtools/PlugIns/AKInterface.bundle"

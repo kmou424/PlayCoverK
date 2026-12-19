@@ -32,11 +32,11 @@ lane :release do
     configuration: "Release",
     scheme: "PlayCover",
     output_directory: "output",
-    output_name: "PlayCover",
+    output_name: "PlayCoverK",
     export_method: "developer-id",
     destination: "generic/platform=macOS",
     skip_package_pkg: true,
-    xcargs: "FASTLANE=1",
+    xcargs: "FASTLANE=1 PLAYCOVERK_TEAM_ID=#{ENV.fetch('PLAYCOVERK_TEAM_ID')}",
     )
 end
 
@@ -47,17 +47,17 @@ lane :nightly do
     configuration: "Nightly",
     scheme: "PlayCover",
     output_directory: "output",
-    output_name: "PlayCover",
+    output_name: "PlayCoverK",
     export_method: "developer-id",
     destination: "generic/platform=macOS",
     skip_package_pkg: true,
-    xcargs: "FASTLANE=1",
+    xcargs: "FASTLANE=1 PLAYCOVERK_TEAM_ID=#{ENV.fetch('PLAYCOVERK_TEAM_ID')}",
     )
 end
 
 lane :notarize_app do
   notarize(
-    package: "output/PlayCover.app",
+    package: "output/PlayCoverK.app",
     api_key_path: "apikey.json",
     bundle_id: bundle_id,
   )
@@ -76,6 +76,6 @@ end
 
 lane :rename_dmg do
   sh(
-    "cd .. && find output -name '*.dmg' -exec mv {} output/PlayCover.dmg \\;",
+    "cd .. && find output -name '*.dmg' -exec mv {} output/PlayCoverK.dmg \\;",
   )
 end

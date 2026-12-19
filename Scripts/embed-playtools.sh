@@ -7,7 +7,7 @@ rm -rf "$frame"
 ditto "$source" "$frame"
 
 echo "Converting to maccatalyst"
-vtool -set-build-version maccatalyst 11.0 14.0 -replace -output "$frame/PlayTools" "$frame/PlayTools" || true
+vtool -set-build-version maccatalyst 11.0 14.0 -replace -output "$frame/PlayToolsK" "$frame/PlayToolsK"
 
 for bundle in "$frame"/PlugIns/*.bundle; do
     name=$(basename "$bundle" .bundle)
@@ -18,11 +18,11 @@ done
 
 if [ ! -d "$frame/Versions" ]; then
     echo "Rebundling PlayTools as a macOS framework"
-    tmp="$(dirname "$frame")/.PlayTools.framework.rebundle"
+    tmp="$(dirname "$frame")/.PlayToolsK.framework.rebundle"
     rm -rf "$tmp"
     version="$tmp/Versions/A"
     mkdir -p "$version/Resources"
-    mv "$frame/PlayTools" "$version/PlayTools"
+    mv "$frame/PlayToolsK" "$version/PlayToolsK"
     mv "$frame/Info.plist" "$version/Resources/Info.plist"
 
     if [ -d "$frame/Resources" ]; then
@@ -40,7 +40,7 @@ if [ ! -d "$frame/Versions" ]; then
 
     ln -s A "$tmp/Versions/Current"
     ln -s Versions/Current/Resources "$tmp/Resources"
-    ln -s Versions/Current/PlayTools "$tmp/PlayTools"
+    ln -s Versions/Current/PlayToolsK "$tmp/PlayToolsK"
     rm -rf "$frame"
     mv "$tmp" "$frame"
 fi

@@ -15,8 +15,8 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "8783CFF626B8C52D00171041"
-               BuildableName = "PlayCover.app"
-               BlueprintName = "PlayCover"
+               BuildableName = "PlayCoverK.app"
+               BlueprintName = "PlayCoverK"
                ReferencedContainer = "container:PlayCover.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -45,8 +45,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "8783CFF626B8C52D00171041"
-            BuildableName = "PlayCover.app"
-            BlueprintName = "PlayCover"
+            BuildableName = "PlayCoverK.app"
+            BlueprintName = "PlayCoverK"
             ReferencedContainer = "container:PlayCover.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -62,8 +62,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "8783CFF626B8C52D00171041"
-            BuildableName = "PlayCover.app"
-            BlueprintName = "PlayCover"
+            BuildableName = "PlayCoverK.app"
+            BlueprintName = "PlayCoverK"
             ReferencedContainer = "container:PlayCover.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

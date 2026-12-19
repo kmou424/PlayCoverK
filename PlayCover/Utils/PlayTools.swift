@@ -9,14 +9,16 @@ import injection
 // This has so many functionality in it that 250 lines is darn near impossible
 // swiftlint:disable:next type_body_length
 class PlayTools {
+    private static let frameworkName = "PlayToolsK"
+    private static let embeddedPlayToolsPath = "@executable_path/Frameworks/\(frameworkName).dylib"
     private static let frameworksURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library")
         .appendingPathComponent("Frameworks")
     private static let playToolsFramework = frameworksURL
-        .appendingPathComponent("PlayTools")
+        .appendingPathComponent(frameworkName)
         .appendingPathExtension("framework")
     private static let playToolsPath = playToolsFramework
-        .appendingPathComponent("PlayTools")
+        .appendingPathComponent(frameworkName)
     private static let akInterfacePath = playToolsFramework
         .appendingPathComponent("PlugIns")
         .appendingPathComponent("AKInterface")
@@ -24,14 +26,14 @@ class PlayTools {
     private static let bundledPlayToolsFramework = Bundle.main.bundleURL
         .appendingPathComponent("Contents")
         .appendingPathComponent("Frameworks")
-        .appendingPathComponent("PlayTools")
+        .appendingPathComponent(frameworkName)
         .appendingPathExtension("framework")
 
     public static var playCoverContainer: URL {
         let playCoverPath = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library")
             .appendingPathComponent("Containers")
-            .appendingPathComponent("io.playcover.PlayCover")
+            .appendingPathComponent("moe.kmou424.PlayCoverK")
         if !FileManager.default.fileExists(atPath: playCoverPath.path) {
             do {
                 try FileManager.default.createDirectory(at: playCoverPath,
@@ -176,7 +178,7 @@ class PlayTools {
         Inject.injectMachO(machoPath: exec.path,
                            cmdType: .loadDylib,
                            backup: false,
-                           injectPath: "@executable_path/Frameworks/PlayTools.dylib",
+                           injectPath: embeddedPlayToolsPath,
                            finishHandle: { result in
             if result {
                 Task(priority: .background) {
@@ -188,11 +190,11 @@ class PlayTools {
                         }
 
                         let libraryTarget = payload.appendingPathComponent("Frameworks")
-                            .appendingPathComponent("PlayTools")
+                            .appendingPathComponent(frameworkName)
                             .appendingPathExtension("dylib")
 
                         let tools = bundledPlayToolsFramework
-                            .appendingPathComponent("PlayTools")
+                            .appendingPathComponent(frameworkName)
 
                         if FileManager.default.fileExists(atPath: libraryTarget.path) {
                             try FileManager.default.removeItem(at: libraryTarget)
@@ -210,31 +212,43 @@ class PlayTools {
     }
 
     static func removeFromApp(_ exec: URL) async {
-        Inject.removeMachO(machoPath: exec.path,
-                           cmdType: .loadDylib,
-                           backup: false,
-                           injectPath: playToolsPath.path,
-                           finishHandle: { result in
-            if result {
-                do {
-                    let pluginsUrl = exec.deletingLastPathComponent()
-                        .appendingPathComponent("PlugIns")
-
-                    if FileManager.default.fileExists(atPath: pluginsUrl.path) {
-                        try FileManager.default.removeItem(at: pluginsUrl)
+        do {
+            guard let loadPath = try playToolsLoadPath(in: exec) else { return }
+            Inject.removeMachO(machoPath: exec.path,
+                               cmdType: .loadDylib,
+                               backup: false,
+                               injectPath: loadPath,
+                               finishHandle: { result in
+                if result {
+                    do {
+                        let payload = exec.deletingLastPathComponent()
+                        let pluginsUrl = payload.appendingPathComponent("PlugIns")
+                        if FileManager.default.fileExists(atPath: pluginsUrl.path) {
+                            try FileManager.default.removeItem(at: pluginsUrl)
+                        }
+                        if loadPath == embeddedPlayToolsPath {
+                            try FileManager.default.removeItem(at: payload.appendingPathComponent("Frameworks")
+                                .appendingPathComponent(frameworkName).appendingPathExtension("dylib"))
+                        }
+                        try Shell.signApp(exec)
+                    } catch {
+                        Log.shared.error(error)
                     }
-                    try Shell.signApp(exec)
-                } catch {
-                    Log.shared.error(error)
                 }
-            }
-        })
+            })
+        } catch {
+            Log.shared.error(error)
+        }
     }
 
     static func installedInExec(atURL url: URL) throws -> Bool {
+        try playToolsLoadPath(in: url) != nil
+    }
+
+    private static func playToolsLoadPath(in url: URL) throws -> String? {
         var binary = try Data(contentsOf: url)
         try Macho.stripBinary(&binary)
-        var result = false
+        var result: String?
         try _ = Macho.iterateLoadCommands(binary: binary) { offset, shouldSwap in
             let loadCommand = binary.extract(load_command.self, offset: offset,
                                              swap: shouldSwap ? swap_load_command:nil)
@@ -247,9 +261,11 @@ class PlayTools {
                                        commandSize: Int(dylibCommand.cmdsize),
                                        loadCommandString: dylibCommand.dylib.name)
                 if dylibName == playToolsPath.esc {
-                    result = true
-                    return true
+                    result = playToolsPath.path
+                } else if dylibName == embeddedPlayToolsPath {
+                    result = embeddedPlayToolsPath
                 }
+                return result != nil
             }
             return false
         }

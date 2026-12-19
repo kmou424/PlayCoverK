@@ -12,10 +12,7 @@
 		34775E752D493B59001586C2 /* CachedAsyncImageWrapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34775E742D493B54001586C2 /* CachedAsyncImageWrapper.swift */; };
 		349915332F8866A3005565D1 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 349915322F8866A3005565D1 /* AppIcon.icon */; };
 		349915352F8866A8005565D1 /* AppIcon.dev.icon in Resources */ = {isa = PBXBuildFile; fileRef = 349915342F8866A8005565D1 /* AppIcon.dev.icon */; };
-		365AFB0628847B2E008B3542 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 365AFB0528847B2E008B3542 /* Sparkle */; };
-		365AFB0828847B75008B3542 /* Sparkle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365AFB0728847B75008B3542 /* Sparkle.swift */; };
 		3665EF8928832400007CF915 /* PlayCoverSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3665EF8828832400007CF915 /* PlayCoverSettingsView.swift */; };
-		36B26B97288C724600859EFD /* UpdateSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36B26B96288C724600859EFD /* UpdateSettings.swift */; };
 		5314D1EE26C402EC00A0A727 /* Shell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5314D1ED26C402EC00A0A727 /* Shell.swift */; };
 		532644DE26E79E56002EA34D /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 532644E026E79E56002EA34D /* Localizable.strings */; };
 		53D9DAF326C1849D0071959E /* PlayCoverError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53D9DAF226C1849D0071959E /* PlayCoverError.swift */; };
@@ -103,9 +100,7 @@
 		34775E742D493B54001586C2 /* CachedAsyncImageWrapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CachedAsyncImageWrapper.swift; sourceTree = "<group>"; };
 		349915322F8866A3005565D1 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		349915342F8866A8005565D1 /* AppIcon.dev.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.dev.icon; sourceTree = "<group>"; };
-		365AFB0728847B75008B3542 /* Sparkle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sparkle.swift; sourceTree = "<group>"; };
 		3665EF8828832400007CF915 /* PlayCoverSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayCoverSettingsView.swift; sourceTree = "<group>"; usesTabs = 0; };
-		36B26B96288C724600859EFD /* UpdateSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateSettings.swift; sourceTree = "<group>"; };
 		5314D1ED26C402EC00A0A727 /* Shell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shell.swift; sourceTree = "<group>"; };
 		531D717926E8313100F4A7AB /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
 		532644E126E79E5C002EA34D /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -151,7 +146,7 @@
 		6EE8264F28E8AB2B003935BC /* DownloadVM.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadVM.swift; sourceTree = "<group>"; };
 		6EF893D428F34CD1004AB6D9 /* NetworkVM.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkVM.swift; sourceTree = "<group>"; };
 		81C2786C28D4A5A300E208D7 /* pt-br */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-br"; path = "pt-br.lproj/Localizable.strings"; sourceTree = "<group>"; };
-		8783CFF726B8C52D00171041 /* PlayCover.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PlayCover.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8783CFF726B8C52D00171041 /* PlayCoverK.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PlayCoverK.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8783CFFA26B8C52D00171041 /* PlayCoverApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayCoverApp.swift; sourceTree = "<group>"; };
 		8783CFFE26B8C52E00171041 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8783D00126B8C52E00171041 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
@@ -216,7 +211,6 @@
 			files = (
 				68E48B9F29570A0400C39879 /* DataCache in Frameworks */,
 				68E48B9A295708C800C39879 /* Injection in Frameworks */,
-				365AFB0628847B2E008B3542 /* Sparkle in Frameworks */,
 				68E48BA229570A2B00C39879 /* CachedAsyncImage in Frameworks */,
 				AA818CB5287ABEC3000BEE9D /* Yams in Frameworks */,
 				B44E8CD32C31C50200542038 /* SwiftSoup in Frameworks */,
@@ -232,7 +226,6 @@
 			isa = PBXGroup;
 			children = (
 				3665EF8828832400007CF915 /* PlayCoverSettingsView.swift */,
-				36B26B96288C724600859EFD /* UpdateSettings.swift */,
 				B6603E1028E206A300DEFA3F /* UninstallSettings.swift */,
 				6ED6379C28DAAAC100B506FA /* IPASourceSettings.swift */,
 				B6825C3428F3D23600E3015A /* InstallSettings.swift */,
@@ -250,7 +243,6 @@
 				6E5C68B9289865C8008EC11B /* MainView.swift */,
 				ABED59822887A32F004D782B /* MenuBarView.swift */,
 				6E66B0D428A0039D0099B907 /* ToastView.swift */,
-				365AFB0728847B75008B3542 /* Sparkle.swift */,
 				6ED6ACA328A949A30040D234 /* AppSettingsView.swift */,
 				B67C1A102AE8091F00F396CC /* StoreInfoAppView.swift */,
 				6E250970297F5281004D754C /* SigningSetupView.swift */,
@@ -401,7 +393,7 @@
 		8783CFF826B8C52D00171041 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				8783CFF726B8C52D00171041 /* PlayCover.app */,
+				8783CFF726B8C52D00171041 /* PlayCoverK.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -449,34 +441,33 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		8783CFF626B8C52D00171041 /* PlayCover */ = {
+		8783CFF626B8C52D00171041 /* PlayCoverK */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 8783D00726B8C52E00171041 /* Build configuration list for PBXNativeTarget "PlayCover" */;
+			buildConfigurationList = 8783D00726B8C52E00171041 /* Build configuration list for PBXNativeTarget "PlayCoverK" */;
 			buildPhases = (
 				AAE8809C287ACA4900FBB23C /* Build PlayTools */,
 				8783CFF326B8C52D00171041 /* Sources */,
 				8783CFF426B8C52D00171041 /* Frameworks */,
 				8783CFF526B8C52D00171041 /* Resources */,
 				AA818CBC287AC1C6000BEE9D /* Embed PlayTools */,
-				AAC28F222899A05B005057FB /* Codesign sparkle */,
+				AAC28F222899A05B005057FB /* Codesign PlayToolsK */,
 				36E7AB27288A0B64004C0C3A /* SwiftLint */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
-			name = PlayCover;
+			name = PlayCoverK;
 			packageProductDependencies = (
 				AA818CB4287ABEC3000BEE9D /* Yams */,
-				365AFB0528847B2E008B3542 /* Sparkle */,
 				68E48B942957046D00C39879 /* DownloadManager */,
 				68E48B9E29570A0400C39879 /* DataCache */,
 				68E48BA129570A2B00C39879 /* CachedAsyncImage */,
 				68E48B99295708C800C39879 /* Injection */,
 				B44E8CD22C31C50200542038 /* SwiftSoup */,
 			);
-			productName = PlayCover;
-			productReference = 8783CFF726B8C52D00171041 /* PlayCover.app */;
+			productName = PlayCoverK;
+			productReference = 8783CFF726B8C52D00171041 /* PlayCoverK.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -524,7 +515,6 @@
 			mainGroup = 8783CFEE26B8C52D00171041;
 			packageReferences = (
 				AA818CB3287ABEC3000BEE9D /* XCRemoteSwiftPackageReference "Yams" */,
-				365AFB0428847B2E008B3542 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				68E48B932957046D00C39879 /* XCRemoteSwiftPackageReference "download-manager" */,
 				68E48B9D29570A0400C39879 /* XCRemoteSwiftPackageReference "DataCache" */,
 				68E48BA029570A2B00C39879 /* XCRemoteSwiftPackageReference "CachedAsyncImage" */,
@@ -535,7 +525,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				8783CFF626B8C52D00171041 /* PlayCover */,
+				8783CFF626B8C52D00171041 /* PlayCoverK */,
 			);
 		};
 /* End PBXProject section */
@@ -584,7 +574,7 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
-				"$(TARGET_TEMP_DIR)/ForkPlayTools/PlayTools.framework",
+				"$(TARGET_TEMP_DIR)/ForkPlayTools/PlayToolsK.framework",
 				"$(SRCROOT)/Scripts/embed-playtools.sh",
 				"$(TARGET_TEMP_DIR)/ForkPlayTools/PlayTools-build.txt",
 			);
@@ -592,13 +582,13 @@
 			outputFileListPaths = (
 			);
 			outputPaths = (
-				"$(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/PlayTools.framework",
+				"$(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/PlayToolsK.framework",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/zsh;
 			shellScript = "/bin/zsh \"${SCRIPT_INPUT_FILE_1}\" \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 		};
-		AAC28F222899A05B005057FB /* Codesign sparkle */ = {
+		AAC28F222899A05B005057FB /* Codesign PlayToolsK */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -608,14 +598,14 @@
 			);
 			inputPaths = (
 			);
-			name = "Codesign sparkle";
+			name = "Codesign PlayToolsK";
 			outputFileListPaths = (
 			);
 			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Type a script or drag a script file from your workspace to insert its path.\nset -euo pipefail\n\nif [ \"$CODE_SIGNING_ALLOWED\" = NO ]; then\n    exit 0\nfi\n\nIDENTITY=${EXPANDED_CODE_SIGN_IDENTITY_NAME};\n# Apple Development: XIN LI (33X85HBRP6)\necho Signing identity $IDENTITY;\n\ncodesign --verbose --force --deep --sign \"$IDENTITY\" ${BUILT_PRODUCTS_DIR}/${FRAMEWORKS_FOLDER_PATH}/PlayTools.framework/PlugIns/AKInterface.bundle;\ncodesign --verbose --force --deep --sign \"$IDENTITY\" ${BUILT_PRODUCTS_DIR}/${FRAMEWORKS_FOLDER_PATH}/PlayTools.framework;\n\n# sign sparkle\n# I still dont know if we need sparkle\nLOCATION=\"${BUILT_PRODUCTS_DIR}/${FRAMEWORKS_FOLDER_PATH}/Sparkle.framework\";\necho Sparkle Signing location $LOCATION;\ncodesign -f -o runtime -s \"$IDENTITY\" \"$LOCATION/Versions/B/Autoupdate\";\ncodesign -f -o runtime -s \"$IDENTITY\" \"$LOCATION/Versions/B/Updater.app\";\ncodesign -f -o runtime -s \"$IDENTITY\" \"$LOCATION/Versions/B/XPCServices/Downloader.xpc\";\ncodesign -f -o runtime -s \"$IDENTITY\" \"$LOCATION/Versions/B/XPCServices/Installer.xpc\";\ncodesign -f -o runtime -s \"$IDENTITY\" \"$LOCATION\";\n";
+			shellScript = "set -euo pipefail\n\nif [ \"$CODE_SIGNING_ALLOWED\" = NO ]; then\n    exit 0\nfi\n\nIDENTITY=${EXPANDED_CODE_SIGN_IDENTITY_NAME}\nFRAMEWORK=\"${BUILT_PRODUCTS_DIR}/${FRAMEWORKS_FOLDER_PATH}/PlayToolsK.framework\"\ncodesign --verbose --force --sign \"$IDENTITY\" \"$FRAMEWORK/PlugIns/AKInterface.bundle\"\ncodesign --verbose --force --sign \"$IDENTITY\" \"$FRAMEWORK\"\n";
 		};
 		AAE8809C287ACA4900FBB23C /* Build PlayTools */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -627,13 +617,16 @@
 			inputPaths = (
 				"$(SRCROOT)/Scripts/build-playtools.sh",
 				"$(SRCROOT)/Scripts/PlayTools/playchain.patch",
+				"$(SRCROOT)/Scripts/PlayTools/unity-fps.patch",
+				"$(SRCROOT)/Scripts/PlayTools/webview-identity.patch",
+				"$(SRCROOT)/Scripts/PlayTools/paths-isolation.patch",
 				"$(SRCROOT)/Scripts/PlayTools/swiftpm-lock.json",
 			);
 			name = "Build PlayTools";
 			outputFileListPaths = (
 			);
 			outputPaths = (
-				"$(TARGET_TEMP_DIR)/ForkPlayTools/PlayTools.framework",
+				"$(TARGET_TEMP_DIR)/ForkPlayTools/PlayToolsK.framework",
 				"$(TARGET_TEMP_DIR)/ForkPlayTools/PlayTools-build.txt",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -654,7 +647,6 @@
 				B6825C3528F3D23600E3015A /* InstallSettings.swift in Sources */,
 				92EE06DE274EC09F002C907B /* Entitlements.swift in Sources */,
 				92ECD8A5274E763700DB7AC6 /* IPA.swift in Sources */,
-				365AFB0828847B75008B3542 /* Sparkle.swift in Sources */,
 				92B4D38F2737CF3D0001D7BB /* PlayTools.swift in Sources */,
 				3665EF8928832400007CF915 /* PlayCoverSettingsView.swift in Sources */,
 				9280871B2824A8D20034C510 /* SoundDeviceService.swift in Sources */,
@@ -695,7 +687,6 @@
 				342787552E787EBB003A3C2F /* Keymapping.swift in Sources */,
 				B44B40372C1E315600CE2A3E /* GoogleDrive.swift in Sources */,
 				68E48B97295704A600C39879 /* Downloader.swift in Sources */,
-				36B26B97288C724600859EFD /* UpdateSettings.swift in Sources */,
 				ABDAD80A29893EA300DC164F /* KeyCoverSettings.swift in Sources */,
 				8783CFFB26B8C52D00171041 /* PlayCoverApp.swift in Sources */,
 				AB6F21EB299B7FA20078ADEC /* URLHandler.swift in Sources */,
@@ -832,7 +823,7 @@
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_ASSET_PATHS = "PlayCover/Preview\\ Content";
-				DEVELOPMENT_TEAM = 792V9HMJW3;
+				DEVELOPMENT_TEAM = "$(PLAYCOVERK_TEAM_ID)";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_ARCHS = x86_64;
@@ -846,9 +837,9 @@
 				MARKETING_VERSION = 3.1.0;
 				ONLY_ACTIVE_ARCH = NO;
 				OTHER_LDFLAGS = "-ObjC";
-				PRODUCT_BUNDLE_IDENTIFIER = io.playcover.PlayCover;
+				PRODUCT_BUNDLE_IDENTIFIER = moe.kmou424.PlayCoverK;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "match Direct io.playcover.PlayCover macos";
+				PROVISIONING_PROFILE_SPECIFIER = "match Direct moe.kmou424.PlayCoverK macos";
 				RUN_DOCUMENTATION_COMPILER = NO;
 				SWIFT_ENFORCE_EXCLUSIVE_ACCESS = off;
 				SWIFT_OBJC_BRIDGING_HEADER = "./PlayCover/PlayCover-Bridging-Header.h";
@@ -935,7 +926,7 @@
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_ASSET_PATHS = "PlayCover/Preview\\ Content";
-				DEVELOPMENT_TEAM = 792V9HMJW3;
+				DEVELOPMENT_TEAM = "$(PLAYCOVERK_TEAM_ID)";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_ARCHS = x86_64;
@@ -949,9 +940,9 @@
 				MARKETING_VERSION = 3.1.0;
 				ONLY_ACTIVE_ARCH = NO;
 				OTHER_LDFLAGS = "-ObjC";
-				PRODUCT_BUNDLE_IDENTIFIER = io.playcover.PlayCover;
+				PRODUCT_BUNDLE_IDENTIFIER = moe.kmou424.PlayCoverK;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "match Direct io.playcover.PlayCover macos";
+				PROVISIONING_PROFILE_SPECIFIER = "match Direct moe.kmou424.PlayCoverK macos";
 				RUN_DOCUMENTATION_COMPILER = NO;
 				SWIFT_ENFORCE_EXCLUSIVE_ACCESS = off;
 				SWIFT_OBJC_BRIDGING_HEADER = "./PlayCover/PlayCover-Bridging-Header.h";
@@ -973,7 +964,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		8783D00726B8C52E00171041 /* Build configuration list for PBXNativeTarget "PlayCover" */ = {
+		8783D00726B8C52E00171041 /* Build configuration list for PBXNativeTarget "PlayCoverK" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				8783D00926B8C52E00171041 /* Release */,
@@ -985,14 +976,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		365AFB0428847B2E008B3542 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/sparkle-project/Sparkle";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.0.0;
-			};
-		};
 		68E48B932957046D00C39879 /* XCRemoteSwiftPackageReference "download-manager" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/shapedbyiris/download-manager.git";
@@ -1045,11 +1028,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		365AFB0528847B2E008B3542 /* Sparkle */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 365AFB0428847B2E008B3542 /* XCRemoteSwiftPackageReference "Sparkle" */;
-			productName = Sparkle;
-		};
 		68E48B942957046D00C39879 /* DownloadManager */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 68E48B932957046D00C39879 /* XCRemoteSwiftPackageReference "download-manager" */;

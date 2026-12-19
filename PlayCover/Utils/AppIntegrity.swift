@@ -31,7 +31,7 @@ class AppIntegrity: ObservableObject {
         Bundle.main.resourceURL?.deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private static var expectedUrl = URL(fileURLWithPath: "/Applications/PlayCover.app")
+    private static let expectedUrl = URL(fileURLWithPath: "/Applications/PlayCoverK.app")
 
     private static var insideAppsFolder: Bool {
         if let url = appUrl {

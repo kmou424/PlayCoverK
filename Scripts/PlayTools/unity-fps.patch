@@ -1,0 +1,102 @@
+--- a/PlayTools/PlaySettings.swift
++++ b/PlayTools/PlaySettings.swift
+@@ -1,3 +1,4 @@
++import Darwin
+ import Foundation
+ import UIKit
+ 
+@@ -99,8 +100,75 @@
+     @objc lazy var blockSleepSpamming = settingsData.blockSleepSpamming
+ 
+     @objc lazy var ignoreUnityKeyboardInitializationError = settingsData.ignoreUnityKeyboardInitializationError
++
++    @objc lazy var unityFPSUnlock = (settingsData.unityFPSUnlock ?? false)
++        && (settingsData.unityFPSUnlockRiskAccepted ?? false)
++
++    @objc lazy var unityFPSUnlockTarget = min(max(settingsData.unityFPSUnlockTarget ?? 120, 30), 240)
++
++    @objc func startUnityFPSUnlock() {
++        guard unityFPSUnlock else { return }
++        UnityFPSUnlock.start(target: unityFPSUnlockTarget)
++    }
+ }
+ 
++private enum UnityFPSUnlock {
++    typealias ResolveICall = @convention(c) (UnsafePointer<CChar>) -> UnsafeMutableRawPointer?
++    typealias GetDomain = @convention(c) () -> UnsafeMutableRawPointer?
++    typealias SetInt = @convention(c) (Int32) -> Void
++
++    static func start(target: Int) {
++        // Wait until UIKit has activated the game and Unity has had time to initialize.
++        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
++                                               object: nil, queue: .main) { _ in
++            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
++                installOnce(target: target)
++            }
++        }
++    }
++
++    private static var started = false
++
++    private static func installOnce(target: Int) {
++        guard !started else { return }
++        started = true
++        guard let path = Bundle.allFrameworks.first(where: {
++            $0.bundleURL.lastPathComponent == "UnityFramework.framework"
++        })?.executablePath,
++              let handle = dlopen(path, RTLD_LAZY | RTLD_NOLOAD) else {
++            NSLog("[PlayToolsK] Unity FPS unlock skipped: UnityFramework is unavailable")
++            return
++        }
++        guard let resolverSymbol = dlsym(handle, "il2cpp_resolve_icall"),
++              let domainSymbol = dlsym(handle, "il2cpp_domain_get") else {
++            dlclose(handle)
++            NSLog("[PlayToolsK] Unity FPS unlock skipped: IL2CPP runtime is unavailable")
++            return
++        }
++        let resolve = unsafeBitCast(resolverSymbol, to: ResolveICall.self)
++        let getDomain = unsafeBitCast(domainSymbol, to: GetDomain.self)
++        guard getDomain() != nil,
++              let vsyncSymbol = resolve("UnityEngine.QualitySettings::set_vSyncCount(System.Int32)"),
++              let fpsSymbol = resolve("UnityEngine.Application::set_targetFrameRate(System.Int32)") else {
++            dlclose(handle)
++            NSLog("[PlayToolsK] Unity FPS unlock skipped: Unity frame rate APIs are unavailable")
++            return
++        }
++        let setVSync = unsafeBitCast(vsyncSymbol, to: SetInt.self)
++        let setFPS = unsafeBitCast(fpsSymbol, to: SetInt.self)
++        // Keep the loaded image retained while its function pointers are in use. Reapply on
++        // the main thread once per second while active; this is not an inline hook.
++        let apply = {
++            guard UIApplication.shared.applicationState == .active, getDomain() != nil else { return }
++            setVSync(0)
++            setFPS(Int32(target))
++        }
++        apply()
++        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in apply() }
++        NSLog("[PlayToolsK] Unity FPS unlock enabled (target %d)", Int32(target))
++    }
++}
++
+ struct AppSettingsData: Codable {
+     var keymapping = true
+     var sensitivity: Float = 50
+@@ -134,4 +202,8 @@
+     var resizableAspectRatioHeight = 0
+     var blockSleepSpamming = false
+     var ignoreUnityKeyboardInitializationError = false
++    // Optional stored fields keep synthesized decoding compatible with existing plists.
++    var unityFPSUnlock: Bool? = false
++    var unityFPSUnlockTarget: Int? = 120
++    var unityFPSUnlockRiskAccepted: Bool? = false
+ }
+--- a/PlayTools/PlayLoader.m
++++ b/PlayTools/PlayLoader.m
+@@ -331,6 +331,7 @@
+ 
+ static void __attribute__((constructor)) initialize(void) {
+     [PlayCover launch];
++    [[PlaySettings shared] startUnityFPSUnlock];
+     
+     if (ue_status == 0) {
+         if (PlayInfo.isUnrealEngine) {

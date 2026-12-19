@@ -86,7 +86,7 @@ extension URL {
         }
 
         let queue = OperationQueue()
-        queue.name = "io.playcover.PlayCover.URLExtension"
+        queue.name = "moe.kmou424.PlayCoverK.URLExtension"
         queue.qualityOfService = .userInitiated
         queue.maxConcurrentOperationCount = 15
 
