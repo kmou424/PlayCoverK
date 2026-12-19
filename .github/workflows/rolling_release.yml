@@ -28,7 +28,7 @@ env:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Validate publication branch
         if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref != format('refs/heads/{0}', inputs.channel)
@@ -46,7 +46,11 @@ jobs:
         id: toolchain
         run: |
           test "$(uname -m)" = arm64
+          ls -d /Applications/Xcode*.app
+          latest_xcode=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$latest_xcode/Contents/Developer"
           xcodebuild -version
+          swift --version
           xcrun --sdk macosx --show-sdk-path
           xcrun --sdk iphoneos --show-sdk-path
           echo "xcode=$(xcodebuild -version | awk '{print $NF}' | paste -sd- -)" >> "$GITHUB_OUTPUT"
