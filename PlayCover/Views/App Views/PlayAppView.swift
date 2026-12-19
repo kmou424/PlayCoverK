@@ -243,5 +243,13 @@ struct PlayAppConditionalView: View {
             playToolsState = app.playToolsInstallState()
             showStartingProgress = app.isStarting
         }
+        .onReceive(NotificationCenter.default.publisher(for: .playToolsStateDidChange)) { notification in
+            if let changedURL = notification.object as? URL, changedURL != app.url { return }
+            playToolsState = app.playToolsInstallState()
+        }
     }
+}
+
+extension Notification.Name {
+    static let playToolsStateDidChange = Notification.Name("moe.kmou424.PlayCoverK.playToolsStateDidChange")
 }

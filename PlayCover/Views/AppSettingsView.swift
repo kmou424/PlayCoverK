@@ -1045,6 +1045,7 @@ struct MiscView: View {
             defer {
                 playToolsState = app.playToolsInstallState()
                 task = .none
+                NotificationCenter.default.post(name: .playToolsStateDidChange, object: app.url)
                 AppsVM.shared.fetchApps()
             }
             do {
