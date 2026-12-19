@@ -7,7 +7,7 @@
 +import QuartzCore
  import UIKit
  
-@@ -99,8 +102,188 @@
+@@ -99,8 +102,297 @@
      @objc lazy var blockSleepSpamming = settingsData.blockSleepSpamming
  
      @objc lazy var ignoreUnityKeyboardInitializationError = settingsData.ignoreUnityKeyboardInitializationError
@@ -114,17 +114,138 @@
 +    }
 +}
 +
++private struct DisplayLinkCadence {
++    private let targetFPS: Double
++    private var lastTimestamp: CFTimeInterval?
++    private var sourceStep: CFTimeInterval?
++    private var sourceSamples = 0
++    private var pendingStep: CFTimeInterval = 0
++    private var pendingCount = 0
++    private var pendingRatio = (num: 1, den: 1)
++    private var pendingRatioCount = 0
++    private var numerator = 1
++    private var denominator = 1
++    private var credit = 0
++
++    init(targetFPS: Int) {
++        self.targetFPS = Double(targetFPS)
++    }
++
++    mutating func shouldForward(timestamp: CFTimeInterval) -> Bool {
++        defer { lastTimestamp = timestamp }
++        guard let previous = lastTimestamp else { return true }
++        let dt = timestamp - previous
++        guard dt > 0, dt <= max(4 * (sourceStep ?? 1 / targetFPS), 0.25) else {
++            sourceStep = nil
++            sourceSamples = 0
++            pendingCount = 0
++            pendingRatioCount = 0
++            credit = 0
++            return true
++        }
++
++        var step = dt
++        var reanchor = false
++        var firstStableEstimate = false
++        if let expected = sourceStep {
++            if abs(dt - expected) <= expected * 0.15 {
++                // Average the first eight valid intervals, then use a bounded EMA.
++                let wasEstimating = sourceSamples < 8
++                sourceSamples = min(sourceSamples + 1, 8)
++                step = expected + (dt - expected) / Double(sourceSamples)
++                firstStableEstimate = wasEstimating && sourceSamples == 8
++                pendingCount = 0
++            } else {
++                pendingRatioCount = 0
++                // Require a consistent new cadence before changing the divisor.
++                if pendingCount == 0 || abs(dt - pendingStep) > pendingStep * 0.15 {
++                    pendingStep = dt
++                    pendingCount = 1
++                } else {
++                    pendingCount += 1
++                    pendingStep += (dt - pendingStep) / Double(pendingCount)
++                }
++                guard pendingCount == 6 else { return advance() }
++                step = pendingStep
++                sourceSamples = 8
++                pendingCount = 0
++                reanchor = true
++            }
++        } else {
++            sourceSamples = 1
++        }
++
++        let firstEstimate = sourceStep == nil
++        sourceStep = step
++        let ratio = Self.ratio(targetFPS: targetFPS, sourceStep: step)
++        if !firstEstimate && !reanchor {
++            guard ratio != (numerator, denominator) else {
++                pendingRatioCount = 0
++                return advance()
++            }
++            // Small estimator fluctuations near a rational boundary must not
++            // repeatedly reset credit and forward over the requested rate.
++            if !firstStableEstimate {
++                if ratio != pendingRatio {
++                    pendingRatio = ratio
++                    pendingRatioCount = 0
++                }
++                pendingRatioCount += 1
++                guard pendingRatioCount == 6 else { return advance() }
++            }
++            reanchor = true
++        }
++        pendingRatioCount = 0
++        numerator = ratio.num
++        denominator = ratio.den
++        if reanchor {
++            credit = 0
++            return true
++        }
++        return advance()
++    }
++
++    private mutating func advance() -> Bool {
++        credit += numerator
++        guard credit >= denominator else { return false }
++        credit -= denominator
++        return true
++    }
++
++    private static func ratio(targetFPS: Double, sourceStep: CFTimeInterval) -> (num: Int, den: Int) {
++        let sourceHz = 1 / sourceStep
++        // Allow only negligible floating-point rounding at exact ratio boundaries.
++        let tolerance = 1e-10
++        guard sourceHz > targetFPS * (1.03 + tolerance) else { return (1, 1) }
++        let desired = targetFPS / sourceHz
++        let limit = desired * 1.02 + tolerance
++        // Only extend the denominator for sources too fast for any positive ratio <= 1/12.
++        if limit < 1.0 / 12 { return (1, Int(ceil(1 / limit))) }
++        var best = (num: 1, den: 12)
++        var bestError = Double.infinity
++        // Ascending denominators retain the smallest reduced ratio on ties.
++        for den in 2...12 {
++            let num = min(Int((desired * Double(den)).rounded()), Int((limit * Double(den)).rounded(.down)))
++            guard num > 0 else { continue }
++            let error = abs(Double(num) / Double(den) - desired)
++            if error + tolerance < bestError {
++                best = (num, den)
++                bestError = error
++            }
++        }
++        return best
++    }
++}
++
 +private final class DisplayLinkPacer: NSObject {
 +    private weak var target: AnyObject?
 +    private let selector: Selector
-+    private let period: CFTimeInterval
-+    private var lastTimestamp: CFTimeInterval?
-+    private var nextDeadline: CFTimeInterval = 0
++    private var cadence: DisplayLinkCadence
 +
 +    private init(target: AnyObject, selector: Selector, targetFPS: Int) {
 +        self.target = target
 +        self.selector = selector
-+        period = 1.0 / Double(targetFPS)
++        cadence = DisplayLinkCadence(targetFPS: targetFPS)
 +    }
 +
 +    static func make(target: AnyObject, selector: Selector, targetFPS: Int) -> DisplayLinkPacer? {
@@ -142,19 +263,7 @@
 +            link.invalidate()
 +            return
 +        }
-+        let timestamp = link.targetTimestamp
-+        if let previous = lastTimestamp, timestamp >= previous,
-+           timestamp - previous <= max(period * 4, 0.25) {
-+            lastTimestamp = timestamp
-+            guard timestamp + period * 0.01 >= nextDeadline else { return }
-+            nextDeadline += period
-+            if timestamp - nextDeadline > period {
-+                nextDeadline = timestamp + period
-+            }
-+        } else {
-+            lastTimestamp = timestamp
-+            nextDeadline = timestamp + period
-+        }
++        guard cadence.shouldForward(timestamp: link.timestamp) else { return }
 +
 +        guard let method = class_getInstanceMethod(object_getClass(target), selector) else { return }
 +        let implementation = method_getImplementation(method)
@@ -196,7 +305,7 @@
  struct AppSettingsData: Codable {
      var keymapping = true
      var sensitivity: Float = 50
-@@ -134,4 +320,8 @@
+@@ -134,4 +429,8 @@
      var resizableAspectRatioHeight = 0
      var blockSleepSpamming = false
      var ignoreUnityKeyboardInitializationError = false
