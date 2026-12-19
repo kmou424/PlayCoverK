@@ -197,7 +197,7 @@
  				2847AE48298EFC0F00B0F983 /* PlayScreen.swift in Sources */,
 --- /dev/null
 +++ b/PlayTools/Utils/MaaTools.swift
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,354 @@
 +// MaaTools protocol v4, adapted from hguandl/PlayTools (6497f811).
 +// Original MaaTools.swift created by hguandl on 21/3/2023.
 +// SPDX-License-Identifier: AGPL-3.0-only
@@ -218,8 +218,18 @@
 +    let host: String
 +    let port: Int
 +
-+    static func isLoopback(_ host: String) -> Bool {
++    static func isValidLiteral(_ host: String) -> Bool {
 +        // Darwin's inet_pton accepts IPv6 scope suffixes. Require a bare literal.
++        guard !host.utf8.contains(0), !host.contains("%") else { return false }
++        var ipv4 = in_addr()
++        if inet_pton(AF_INET, host, &ipv4) == 1 {
++            return true
++        }
++        var ipv6 = in6_addr()
++        return inet_pton(AF_INET6, host, &ipv6) == 1
++    }
++
++    static func isLoopback(_ host: String) -> Bool {
 +        guard !host.utf8.contains(0), !host.contains("%") else { return false }
 +        var ipv4 = in_addr()
 +        if inet_pton(AF_INET, host, &ipv4) == 1 {
@@ -233,11 +243,14 @@
 +    }
 +
 +    init(host: String, port: Int, logger: Logger) {
-+        if Self.isLoopback(host) {
++        if Self.isValidLiteral(host) {
 +            self.host = host
++            if !Self.isLoopback(host) {
++                logger.warning("Binding MaaTools on non-loopback address without auth/TLS")
++            }
 +        } else {
 +            self.host = "127.0.0.1"
-+            logger.warning("Invalid or non-loopback bind IP; using 127.0.0.1")
++            logger.warning("Invalid bind IP; using 127.0.0.1")
 +        }
 +        if (1...65535).contains(port) {
 +            self.port = port

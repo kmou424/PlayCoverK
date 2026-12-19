@@ -12,10 +12,10 @@ Adapt the minimal protocol core from [hguandl/PlayTools MaaTools at 6497f811](ht
 
 ## Acceptance criteria
 
-- [ ] Per-app settings and both locales expose the opt-in toggle, bind IP and port, preserve last valid values during invalid edits, and warn about unauthenticated access.
+- [x] Per-app settings and both locales expose the opt-in toggle, bind IP and port, preserve last valid values during invalid edits, and warn about unauthenticated access.
 - [x] Missing MaaTools fields decode compatibly on the host and in PlayToolsK. Port bounds and literal loopback validation agree. Invalid persisted addresses fall back to loopback.
 - [x] All five patches apply to the checksum-verified upstream revision. The listener is absent when disabled and restricted to the configured loopback endpoint when enabled. The isolated fixture verifies the protocol v4 handshake and version response.
-- [ ] The host accepts non-loopback IPv4 and IPv6 literals after warning and PlayToolsK binds to the configured address.
+- [x] The host accepts non-loopback IPv4 and IPv6 literals after warning and PlayToolsK binds to the configured address.
 - [x] Kotone on Xcode 27.3 builds the Release framework, plugin and app. The local signed ZIP passes strict deep signature verification. Synthetic protocol, decoding, localization, migration and plist checks pass. Record the artifact SHA-256 and remove temporary build products and LaunchServices registrations.
 
 ## Security and capture caveats
@@ -24,7 +24,7 @@ MaaTools protocol v4 has no authentication or TLS. Any local process that can co
 
 ## Progress
 
-The implementation accepts `127.0.0.0/8` and `::1`. It warns when an edit specifies a non-loopback IP and retains the last valid address. The listener falls back to `127.0.0.1` for invalid or non-loopback stored addresses. Non-loopback binding remains open, so this proposal remains in `proposed`.
+The implementation accepts valid bare IPv4 and IPv6 literals (default `127.0.0.1`), classifies loopback vs non-loopback, warns when a non-loopback IP is configured, and falls back to `127.0.0.1` only for invalid strings. On Kotone (macOS 27.3, Xcode 27.3), `NWListener` bind checks passed for `127.0.0.1`, `0.0.0.0`, `192.168.8.17`, `::1`, and `::`, the five-patch Release build succeeded with `FASTLANE=1`, and the packaged ZIP passed strict deep `codesign` verification (`477b99c50060cc3e639f01175a60503bcbc5bd97e3f9d0141f1bc444a52aa3a1`). The verified app was installed to `/Applications/PlayCoverK.app` on Kotone.
 
 The shared framework retains the existing `Plugin` interface. The MaaTools bridge uses a separate protocol, so a previously copied `AKInterface.bundle` can still load through the original interface. An enabled app with the older plugin skips the listener. A supported plugin reports the effective endpoint in the window title and log. The listener processes one client session at a time to keep contact ownership stable and avoid queuing unbounded capture or touch commands.
 

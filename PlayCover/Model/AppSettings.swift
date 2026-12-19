@@ -133,7 +133,7 @@ struct AppSettingsData: Codable {
         unityFPSUnlockTarget = min(max(target, Self.unityFPSRange.lowerBound), Self.unityFPSRange.upperBound)
         maaTools = (try? container.decodeIfPresent(Bool.self, forKey: .maaTools)) ?? false
         let host = (try? container.decodeIfPresent(String.self, forKey: .maaToolsBindHost)) ?? "127.0.0.1"
-        maaToolsBindHost = Self.maaToolsBindHostKind(host) == .loopback ? host : "127.0.0.1"
+        maaToolsBindHost = Self.maaToolsBindHostKind(host) != .invalid ? host : "127.0.0.1"
         let port = (try? container.decodeIfPresent(Int.self, forKey: .maaToolsPort)) ?? 1717
         maaToolsPort = Self.maaToolsPortRange.contains(port) ? port : 1717
     }

@@ -463,8 +463,8 @@
 "settings.enhancements.maaToolsHelp" = "需要当前版本的 PlayToolsK。更改将在下次启动游戏时生效。";
 "settings.enhancements.maaToolsBindHost" = "绑定 IP";
 "settings.enhancements.maaToolsPort" = "端口";
-"settings.enhancements.maaToolsHostValidation" = "请输入回环 IPv4 或 IPv6 地址（127.x.x.x 或 ::1），已保存的上一个有效值会继续生效。";
-"settings.enhancements.maaToolsNonLoopbackWarning" = "MaaTools 无身份验证或 TLS。非回环地址会向可访问该 IP 和端口的任何人暴露游戏截图、触控和终止游戏的能力。已保存的上一个有效回环地址会继续生效。";
+"settings.enhancements.maaToolsHostValidation" = "请输入有效的 IPv4 或 IPv6 字面地址（默认 127.0.0.1），已保存的上一个有效值会继续生效。";
+"settings.enhancements.maaToolsNonLoopbackWarning" = "注意：MaaTools 无身份验证或 TLS。绑定非回环地址会向可访问该 IP 和端口的任何人暴露游戏截图、触控和终止游戏的能力。";
 "settings.enhancements.maaToolsPortValidation" = "请输入 1 至 65535 的整数，已保存的上一个有效值会继续生效。";
 "settings.enhancements.maaToolsCaptureHelp" = "在 macOS 27.3 上，SCRN 和 BGR 可能返回灰色画面。建议使用 MacSCK 截图，并配合 VERN、SIZE、RECT、BNDL、TUCH 和 TERM。";
 "settings.enhancements.maaToolsWarningTitle" = "启用 MaaTools 自动化？";

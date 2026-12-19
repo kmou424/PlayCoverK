@@ -369,8 +369,8 @@
 "settings.enhancements.maaToolsHelp" = "Requires current PlayToolsK. Changes take effect the next time the game starts.";
 "settings.enhancements.maaToolsBindHost" = "Bind IP";
 "settings.enhancements.maaToolsPort" = "Port";
-"settings.enhancements.maaToolsHostValidation" = "Enter a literal loopback IPv4 or IPv6 address (127.x.x.x or ::1). The last valid value remains saved.";
-"settings.enhancements.maaToolsNonLoopbackWarning" = "MaaTools has no authentication or TLS. A non-loopback address would expose screen capture, touch input and game termination to anyone who can reach that IP and port. The last valid loopback address remains saved.";
+"settings.enhancements.maaToolsHostValidation" = "Enter a literal IPv4 or IPv6 address (default 127.0.0.1). The last valid value remains saved.";
+"settings.enhancements.maaToolsNonLoopbackWarning" = "Warning: MaaTools has no authentication or TLS. Binding a non-loopback address exposes screen capture, touch input and game termination to anyone who can reach that IP and port.";
 "settings.enhancements.maaToolsPortValidation" = "Enter a whole number from 1 to 65535. The last valid value remains saved.";
 "settings.enhancements.maaToolsCaptureHelp" = "On macOS 27.3, SCRN and BGR may return gray frames. Prefer MacSCK capture with VERN, SIZE, RECT, BNDL, TUCH and TERM.";
 "settings.enhancements.maaToolsWarningTitle" = "Enable MaaTools automation?";

@@ -832,7 +832,7 @@ private struct MaaToolsSettingsView: View {
             }
         }
         .onChange(of: bindHostText) { host in
-            if hasPlayTools && hostKind == .loopback && host != settings.settings.maaToolsBindHost {
+            if hasPlayTools && hostKind != .invalid && host != settings.settings.maaToolsBindHost {
                 settings.settings.maaToolsBindHost = host
             }
         }
