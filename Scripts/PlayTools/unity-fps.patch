@@ -1,11 +1,13 @@
 --- a/PlayTools/PlaySettings.swift
 +++ b/PlayTools/PlaySettings.swift
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,6 @@
 +import Darwin
  import Foundation
++import ObjectiveC
++import QuartzCore
  import UIKit
  
-@@ -99,8 +100,75 @@
+@@ -99,8 +102,117 @@
      @objc lazy var blockSleepSpamming = settingsData.blockSleepSpamming
  
      @objc lazy var ignoreUnityKeyboardInitializationError = settingsData.ignoreUnityKeyboardInitializationError
@@ -27,6 +29,8 @@
 +    typealias SetInt = @convention(c) (Int32) -> Void
 +
 +    static func start(target: Int) {
++        // Install the display-link preferences before Unity creates its display link.
++        installDisplayLink(target: target)
 +        // Wait until UIKit has activated the game and Unity has had time to initialize.
 +        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
 +                                               object: nil, queue: .main) { _ in
@@ -37,6 +41,23 @@
 +    }
 +
 +    private static var started = false
++    fileprivate static var displayLinkTarget = 120
++
++    private static func installDisplayLink(target: Int) {
++        displayLinkTarget = target
++        exchange(#selector(setter: CADisplayLink.preferredFramesPerSecond),
++                 #selector(CADisplayLink.playcoverPreferredFramesPerSecond(_:)))
++        if #available(iOS 15.0, macCatalyst 15.0, *) {
++            exchange(#selector(setter: CADisplayLink.preferredFrameRateRange),
++                     #selector(CADisplayLink.playcoverPreferredFrameRateRange(_:)))
++        }
++    }
++
++    private static func exchange(_ original: Selector, _ replacement: Selector) {
++        guard let original = class_getInstanceMethod(CADisplayLink.self, original),
++              let replacement = class_getInstanceMethod(CADisplayLink.self, replacement) else { return }
++        method_exchangeImplementations(original, replacement)
++    }
 +
 +    private static func installOnce(target: Int) {
 +        guard !started else { return }
@@ -45,43 +66,66 @@
 +            $0.bundleURL.lastPathComponent == "UnityFramework.framework"
 +        })?.executablePath,
 +              let handle = dlopen(path, RTLD_LAZY | RTLD_NOLOAD) else {
-+            NSLog("[PlayToolsK] Unity FPS unlock skipped: UnityFramework is unavailable")
++            NSLog("[PlayToolsK] UnityFramework unavailable; using display-link preferences")
 +            return
 +        }
-+        guard let resolverSymbol = dlsym(handle, "il2cpp_resolve_icall"),
-+              let domainSymbol = dlsym(handle, "il2cpp_domain_get") else {
++        let setExportedFPS = dlsym(handle, "UnitySetTargetFPS").map { unsafeBitCast($0, to: SetInt.self) }
++        let applyIL2CPP = resolveIL2CPP(handle: handle, target: target)
++        guard setExportedFPS != nil || applyIL2CPP != nil else {
 +            dlclose(handle)
-+            NSLog("[PlayToolsK] Unity FPS unlock skipped: IL2CPP runtime is unavailable")
++            NSLog("[PlayToolsK] Unity frame rate APIs unavailable; using display-link preferences")
 +            return
 +        }
-+        let resolve = unsafeBitCast(resolverSymbol, to: ResolveICall.self)
-+        let getDomain = unsafeBitCast(domainSymbol, to: GetDomain.self)
-+        guard getDomain() != nil,
-+              let vsyncSymbol = resolve("UnityEngine.QualitySettings::set_vSyncCount(System.Int32)"),
-+              let fpsSymbol = resolve("UnityEngine.Application::set_targetFrameRate(System.Int32)") else {
-+            dlclose(handle)
-+            NSLog("[PlayToolsK] Unity FPS unlock skipped: Unity frame rate APIs are unavailable")
-+            return
-+        }
-+        let setVSync = unsafeBitCast(vsyncSymbol, to: SetInt.self)
-+        let setFPS = unsafeBitCast(fpsSymbol, to: SetInt.self)
-+        // Keep the loaded image retained while its function pointers are in use. Reapply on
-+        // the main thread once per second while active; this is not an inline hook.
++        // Keep the loaded image retained while its function pointers are in use.
++        // Reapply on the main thread once per second while active.
 +        let apply = {
-+            guard UIApplication.shared.applicationState == .active, getDomain() != nil else { return }
-+            setVSync(0)
-+            setFPS(Int32(target))
++            guard UIApplication.shared.applicationState == .active else { return }
++            setExportedFPS?(Int32(target))
++            applyIL2CPP?()
 +        }
 +        apply()
 +        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in apply() }
 +        NSLog("[PlayToolsK] Unity FPS unlock enabled (target %d)", Int32(target))
++    }
++
++    private static func resolveIL2CPP(handle: UnsafeMutableRawPointer, target: Int) -> (() -> Void)? {
++        guard let resolverSymbol = dlsym(handle, "il2cpp_resolve_icall"),
++              let domainSymbol = dlsym(handle, "il2cpp_domain_get") else { return nil }
++        let resolve = unsafeBitCast(resolverSymbol, to: ResolveICall.self)
++        let getDomain = unsafeBitCast(domainSymbol, to: GetDomain.self)
++        guard getDomain() != nil,
++              let vsyncSymbol = resolve("UnityEngine.QualitySettings::set_vSyncCount(System.Int32)"),
++              let fpsSymbol = resolve("UnityEngine.Application::set_targetFrameRate(System.Int32)") else { return nil }
++        let setVSync = unsafeBitCast(vsyncSymbol, to: SetInt.self)
++        let setFPS = unsafeBitCast(fpsSymbol, to: SetInt.self)
++        return {
++            guard getDomain() != nil else { return }
++            setVSync(0)
++            setFPS(Int32(target))
++        }
++    }
++}
++
++private extension CADisplayLink {
++    @objc dynamic func playcoverPreferredFramesPerSecond(_ requested: Int) {
++        playcoverPreferredFramesPerSecond(min(max(requested, UnityFPSUnlock.displayLinkTarget), 240))
++    }
++
++    @available(iOS 15.0, macCatalyst 15.0, *)
++    @objc dynamic func playcoverPreferredFrameRateRange(_ requested: CAFrameRateRange) {
++        let target = Float(UnityFPSUnlock.displayLinkTarget)
++        let maximum = requested.maximum.isFinite ? min(max(requested.maximum, target), 240) : target
++        let minimum = requested.minimum.isFinite ? min(max(requested.minimum, 30), maximum) : 30
++        let requestedPreferred = requested.preferred ?? target
++        let preferred = requestedPreferred.isFinite ? min(max(requestedPreferred, target, minimum), maximum) : max(target, minimum)
++        playcoverPreferredFrameRateRange(CAFrameRateRange(minimum: minimum, maximum: maximum, preferred: preferred))
 +    }
 +}
 +
  struct AppSettingsData: Codable {
      var keymapping = true
      var sensitivity: Float = 50
-@@ -134,4 +202,8 @@
+@@ -134,4 +246,8 @@
      var resizableAspectRatioHeight = 0
      var blockSleepSpamming = false
      var ignoreUnityKeyboardInitializationError = false

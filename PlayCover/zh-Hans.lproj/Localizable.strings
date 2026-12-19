@@ -454,7 +454,7 @@
 "settings.enhancements.unityFPSUnlock" = "Unity 帧率解锁";
 "settings.enhancements.unityFPSTarget" = "目标帧率（FPS）";
 "settings.enhancements.unityFPSValidation" = "请输入 30 至 240 的整数，已保存的上一个有效值会继续生效。";
-"settings.enhancements.unityFPSHelp" = "需要 PlayToolsK 及兼容的 Unity IL2CPP 游戏。更改将在下次启动游戏时生效。";
+"settings.enhancements.unityFPSHelp" = "需要 PlayToolsK。若 Unity 裁剪了帧率 API，显示链接解锁可提高刷新率上限，但无法突破游戏内部的软件帧率限制。更改将在下次启动时生效。";
 "settings.enhancements.unityFPSDisplayHelp" = "实际帧率仍受 macOS 显示器刷新率（包括 ProMotion）、硬件性能及游戏限制。";
 "settings.enhancements.unityFPSWarningTitle" = "解锁 Unity 帧率？";
 "settings.enhancements.unityFPSWarningConfirm" = "仍然启用";

@@ -8,12 +8,12 @@
 class VersionCheck {
     static let shared = VersionCheck()
     @MainActor
-    func checkUpdateAlert(app: SourceAppsData) async -> Bool {
+    func checkUpdateAlert(app: SourceAppsData, localVersion: String) async -> Bool {
         let alert = NSAlert()
         alert.messageText = NSLocalizedString("alert.version.title", comment: "")
         alert.informativeText = String(
-            format: NSLocalizedString("alert.version.text", comment: ""), "\(app.name)"
-        )
+            format: NSLocalizedString("alert.version.text", comment: ""), app.name
+        ) + "\n\n\(localVersion) → \(app.version)"
         alert.icon = NSImage(
             systemSymbolName: "square.and.arrow.down.fill",
             accessibilityDescription: nil
@@ -43,11 +43,14 @@ class VersionCheck {
 
     func checkNewVersion(myApp: PlayApp) async -> Bool {
         await StoreVM.shared.awaitResolveSources()
-        let storeApp = StoreVM.shared.sourcesApps
-        if let app = storeApp.first(where: {$0.bundleID == myApp.info.bundleIdentifier}) {
-            if myApp.info.bundleVersion.compare(app.version, options: .numeric) == .orderedAscending {
-                return await checkUpdateAlert(app: app)
-            }
+        // The store grid deduplicates apps by source priority. Check every enabled source here.
+        let candidates = StoreVM.shared.getEnabledSources().lazy.flatMap(\.data).filter {
+            $0.bundleID == myApp.info.bundleIdentifier
+        }
+        let localVersion = myApp.info.bundleVersion
+        if let app = AppVersion.highest(in: candidates, version: \.version),
+           AppVersion.compare(localVersion, app.version) == .orderedAscending {
+            return await checkUpdateAlert(app: app, localVersion: localVersion)
         }
         return false
     }

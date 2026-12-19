@@ -84,6 +84,7 @@ class PlayApp: BaseApp {
             if hasPlayTools() {
                 try PlayTools.installPluginInIPA(url)
             }
+            try updateUnityFrameDuration()
 
             if try !Entitlements.areEntitlementsValid(app: self) {
                 sign()
@@ -313,6 +314,40 @@ extension PlayApp {
 
 // MARK: - FS / Codesign
 extension PlayApp {
+    // Keep the original value in the same plist so disabling the setting restores it,
+    // including the distinction between an absent key and a false value.
+    private func updateUnityFrameDuration() throws {
+        let key = "CADisableMinimumFrameDurationOnPhone"
+        let originalKey = "PlayCoverKOriginalMinimumFrameDurationOnPhone"
+        let enabled = settings.settings.unityFPSUnlock && settings.settings.unityFPSUnlockRiskAccepted && hasPlayTools()
+        let value = info[object: key]
+        let original = info[object: originalKey] as? NSDictionary
+        if enabled {
+            guard info[bool: key] != true else { return }
+            if original == nil {
+                let saved = NSMutableDictionary()
+                if let value { saved["value"] = value }
+                info[object: originalKey] = saved
+            }
+            info[bool: key] = true
+        } else if let original {
+            info[object: key] = original["value"] as? NSObject
+            info[object: originalKey] = nil
+        } else {
+            return
+        }
+        do {
+            try info.write()
+            try Shell.signApp(executable)
+        } catch {
+            info[object: key] = value
+            info[object: originalKey] = original
+            try info.write()
+            try Shell.signApp(executable)
+            throw error
+        }
+    }
+
     func hasAlias() -> Bool {
         FileManager.default.fileExists(atPath: aliasURL.path)
     }

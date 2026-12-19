@@ -360,7 +360,7 @@
 "settings.enhancements.unityFPSUnlock" = "Unlock Unity FPS";
 "settings.enhancements.unityFPSTarget" = "Target FPS";
 "settings.enhancements.unityFPSValidation" = "Enter a whole number from 30 to 240. The last valid value remains saved.";
-"settings.enhancements.unityFPSHelp" = "Requires PlayToolsK and a compatible Unity IL2CPP game. Changes take effect the next time the game starts.";
+"settings.enhancements.unityFPSHelp" = "Requires PlayToolsK. When Unity strips its frame-rate API, display-link unlocking raises the refresh ceiling but cannot override internal software frame caps. Changes take effect on the next launch.";
 "settings.enhancements.unityFPSDisplayHelp" = "Actual FPS is limited by the macOS display refresh rate (including ProMotion), hardware performance and the game.";
 "settings.enhancements.unityFPSWarningTitle" = "Unlock Unity FPS?";
 "settings.enhancements.unityFPSWarningConfirm" = "Enable Anyway";
