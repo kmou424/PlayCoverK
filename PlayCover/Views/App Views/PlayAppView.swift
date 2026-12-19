@@ -122,7 +122,7 @@ struct PlayAppConditionalView: View {
     @State var app: PlayApp
     @State var appIcon: NSImage?
     @State var isList: Bool
-    @State var hasPlayTools: Bool?
+    @State private var playToolsState: PlayToolsInstallState? = nil
 
     var body: some View {
         Group {
@@ -152,10 +152,10 @@ struct PlayAppConditionalView: View {
                     Text(app.name)
                         .foregroundColor(selected?.url == app.url ?
                                          selectedTextColor : Color.primary)
-                    if !(hasPlayTools ?? true) {
+                    if let warningKey = playToolsState?.warningKey {
                         Image(systemName: "exclamationmark.triangle")
                             .padding(.leading, 15)
-                            .help("settings.noPlayTools")
+                            .help(Text(LocalizedStringKey(warningKey)))
                     }
                     if showStartingProgress {
                         ProgressView()
@@ -195,7 +195,7 @@ struct PlayAppConditionalView: View {
                     .frame(width: 60, height: 60)
 
                     let noPlayToolsWarning = Text(
-                        (hasPlayTools ?? true) ? "" : "\(Image(systemName: "exclamationmark.triangle"))  "
+                        playToolsState?.warningKey == nil ? "" : "\(Image(systemName: "exclamationmark.triangle"))  "
                     )
                     HStack {
                         Text("\(noPlayToolsWarning)\(app.name)")
@@ -211,7 +211,7 @@ struct PlayAppConditionalView: View {
                                           selectedBackgroundColor : Color.clear)
                                     .brightness(-0.2)
                             )
-                            .help(!(hasPlayTools ?? true) ? "settings.noPlayTools" : "")
+                            .help(Text(LocalizedStringKey(playToolsState?.warningKey ?? "")))
                             .frame(height: 20)
                         if showStartingProgress {
                             ProgressView()
@@ -240,7 +240,7 @@ struct PlayAppConditionalView: View {
             appIcon = iconData.flatMap(NSImage.init(data:))
         }
         .task(priority: .background) {
-            hasPlayTools = app.hasPlayTools()
+            playToolsState = app.playToolsInstallState()
             showStartingProgress = app.isStarting
         }
     }

@@ -269,6 +269,11 @@
 "button.Yes" = "是";
 "button.No" = "否";
 "settings.noPlayTools" = "此应用未安装 PlayToolsK";
+"settings.legacyPlayTools" = "检测到旧版 PlayTools，请在杂项中升级为 PlayToolsK。";
+"settings.injectPlayToolsInMisc" = "请在杂项中注入 PlayToolsK 后使用增强功能。";
+"settings.upgradePlayTools" = "升级为 PlayToolsK";
+"settings.removeLegacyPlayTools" = "移除 PlayTools";
+"error.playToolsLoadCommandFailed" = "无法更新 PlayTools 加载命令。";
 "settings.removePlayTools" = "移除 PlayToolsK";
 "settings.info.playTools" = "已安装 PlayToolsK：";
 "playapp.refreshSources" = "刷新来源";

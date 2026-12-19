@@ -268,6 +268,15 @@ extension PlayApp {
 
 // MARK: - Tools
 extension PlayApp {
+    func playToolsInstallState() -> PlayToolsInstallState? {
+        do {
+            return try PlayTools.installState(in: executable)
+        } catch {
+            Log.shared.error(error)
+            return nil
+        }
+    }
+
     func hasPlayTools() -> Bool {
         do {
             return try PlayTools.installedInExec(atURL: url.appendingEscapedPathComponent(info.executableName))

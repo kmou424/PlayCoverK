@@ -6,11 +6,25 @@
 import Foundation
 import injection
 
+enum PlayToolsInstallState: Equatable {
+    case notInstalled, legacy, current
+
+    var warningKey: String? {
+        switch self {
+        case .notInstalled: return "settings.noPlayTools"
+        case .legacy: return "settings.legacyPlayTools"
+        case .current: return nil
+        }
+    }
+}
+
 // This has so many functionality in it that 250 lines is darn near impossible
 // swiftlint:disable:next type_body_length
 class PlayTools {
     private static let frameworkName = "PlayToolsK"
     private static let embeddedPlayToolsPath = "@executable_path/Frameworks/\(frameworkName).dylib"
+    private static let legacyFrameworkName = "PlayTools"
+    private static let legacyEmbeddedPath = "@executable_path/Frameworks/\(legacyFrameworkName).dylib"
     private static let frameworksURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library")
         .appendingPathComponent("Frameworks")
@@ -76,29 +90,14 @@ class PlayTools {
     }
 
     static func installInIPA(_ exec: URL) async throws {
-        var binary = try Data(contentsOf: exec)
-        try Macho.stripBinary(&binary)
+        let payload = exec.deletingLastPathComponent()
+        try replacePlayToolsLoadCommands(in: exec, payload: payload, with: playToolsPath.path)
+        try installPluginInIPA(payload)
 
-        Inject.injectMachO(machoPath: exec.path,
-                           cmdType: .loadDylib,
-                           backup: false,
-                           injectPath: playToolsPath.path,
-                           finishHandle: { result in
-            if result {
-                do {
-                    let payload = exec.deletingLastPathComponent()
-                    try installPluginInIPA(payload)
-
-                    let info = AppInfo(contentsOf: payload.appendingPathComponent("Info")
-                                                          .appendingPathExtension("plist"))
-                    try syncUserDylibs(bundleIdentifier: info.bundleIdentifier, into: exec)
-
-                    try Shell.signApp(exec)
-                } catch {
-                    Log.shared.error(error)
-                }
-            }
-        })
+        let info = AppInfo(contentsOf: payload.appendingPathComponent("Info")
+                                              .appendingPathExtension("plist"))
+        try syncUserDylibs(bundleIdentifier: info.bundleIdentifier, into: exec)
+        try Shell.signApp(exec)
     }
 
     static func installPluginInIPA(_ payload: URL) throws {
@@ -172,104 +171,138 @@ class PlayTools {
     }
 
     static func injectInIPA(_ exec: URL, payload: URL) throws {
-        var binary = try Data(contentsOf: exec)
-        try Macho.stripBinary(&binary)
+        try replacePlayToolsLoadCommands(in: exec, payload: payload, with: embeddedPlayToolsPath)
+        let frameworks = payload.appendingPathComponent("Frameworks")
+        try FileManager.default.createDirectory(at: frameworks, withIntermediateDirectories: true)
+        let libraryTarget = frameworks.appendingPathComponent(frameworkName).appendingPathExtension("dylib")
+        let tools = bundledPlayToolsFramework.appendingPathComponent(frameworkName)
 
-        Inject.injectMachO(machoPath: exec.path,
-                           cmdType: .loadDylib,
-                           backup: false,
-                           injectPath: embeddedPlayToolsPath,
-                           finishHandle: { result in
-            if result {
-                Task(priority: .background) {
-                    do {
-                        if !FileManager.default.fileExists(atPath: payload.appendingPathComponent("Frameworks").path) {
-                            try FileManager.default.createDirectory(
-                                at: payload.appendingPathComponent("Frameworks"),
-                                withIntermediateDirectories: true)
-                        }
-
-                        let libraryTarget = payload.appendingPathComponent("Frameworks")
-                            .appendingPathComponent(frameworkName)
-                            .appendingPathExtension("dylib")
-
-                        let tools = bundledPlayToolsFramework
-                            .appendingPathComponent(frameworkName)
-
-                        if FileManager.default.fileExists(atPath: libraryTarget.path) {
-                            try FileManager.default.removeItem(at: libraryTarget)
-                        }
-                        try FileManager.default.copyItem(at: tools, to: libraryTarget)
-
-                        try libraryTarget.fixExecutable()
-                        try installPluginInIPA(payload)
-                    } catch {
-                        Log.shared.error(error)
-                    }
-                }
-            }
-        })
+        if FileManager.default.fileExists(atPath: libraryTarget.path) {
+            try FileManager.default.removeItem(at: libraryTarget)
+        }
+        try FileManager.default.copyItem(at: tools, to: libraryTarget)
+        try libraryTarget.fixExecutable()
+        try installPluginInIPA(payload)
     }
 
-    static func removeFromApp(_ exec: URL) async {
-        do {
-            guard let loadPath = try playToolsLoadPath(in: exec) else { return }
-            Inject.removeMachO(machoPath: exec.path,
-                               cmdType: .loadDylib,
-                               backup: false,
-                               injectPath: loadPath,
-                               finishHandle: { result in
-                if result {
-                    do {
-                        let payload = exec.deletingLastPathComponent()
-                        let pluginsUrl = payload.appendingPathComponent("PlugIns")
-                        if FileManager.default.fileExists(atPath: pluginsUrl.path) {
-                            try FileManager.default.removeItem(at: pluginsUrl)
-                        }
-                        if loadPath == embeddedPlayToolsPath {
-                            try FileManager.default.removeItem(at: payload.appendingPathComponent("Frameworks")
-                                .appendingPathComponent(frameworkName).appendingPathExtension("dylib"))
-                        }
-                        try Shell.signApp(exec)
-                    } catch {
-                        Log.shared.error(error)
-                    }
-                }
-            })
-        } catch {
-            Log.shared.error(error)
+    static func removeFromApp(_ exec: URL) async throws {
+        let payload = exec.deletingLastPathComponent()
+        try replacePlayToolsLoadCommands(in: exec, payload: payload, with: nil)
+        let pluginsURL = payload.appendingPathComponent("PlugIns")
+        if FileManager.default.fileExists(atPath: pluginsURL.path) {
+            try FileManager.default.removeItem(at: pluginsURL)
         }
+        try Shell.signApp(exec)
     }
 
     static func installedInExec(atURL url: URL) throws -> Bool {
-        try playToolsLoadPath(in: url) != nil
+        try installState(in: url) == .current
     }
 
-    private static func playToolsLoadPath(in url: URL) throws -> String? {
+    static func installState(in url: URL) throws -> PlayToolsInstallState {
+        let paths = try playToolsLoadPaths(in: url)
+        // A mixed installation also needs upgrading to remove the upstream dependency.
+        if paths.contains(where: isLegacyLoadPath) { return .legacy }
+        return paths.isEmpty ? .notInstalled : .current
+    }
+
+    private static func isLegacyLoadPath(_ path: String) -> Bool {
+        path == legacyEmbeddedPath || (path.hasPrefix("/") &&
+            path.hasSuffix("/Library/Frameworks/\(legacyFrameworkName).framework/\(legacyFrameworkName)"))
+    }
+
+    private static func isCurrentLoadPath(_ path: String) -> Bool {
+        path == embeddedPlayToolsPath || (path.hasPrefix("/") &&
+            path.hasSuffix("/Library/Frameworks/\(frameworkName).framework/\(frameworkName)"))
+    }
+
+    private static func playToolsLoadPaths(in url: URL) throws -> [String] {
         var binary = try Data(contentsOf: url)
         try Macho.stripBinary(&binary)
-        var result: String?
+        var result: [String] = []
         try _ = Macho.iterateLoadCommands(binary: binary) { offset, shouldSwap in
             let loadCommand = binary.extract(load_command.self, offset: offset,
                                              swap: shouldSwap ? swap_load_command:nil)
             if loadCommand.cmd == UInt32(LC_LOAD_DYLIB) {
                 let dylibCommand = binary.extract(dylib_command.self, offset: offset,
                                                   swap: shouldSwap ? swap_dylib_command:nil)
-
                 let dylibName = String(data: binary,
                                        offset: offset,
                                        commandSize: Int(dylibCommand.cmdsize),
                                        loadCommandString: dylibCommand.dylib.name)
-                if dylibName == playToolsPath.esc {
-                    result = playToolsPath.path
-                } else if dylibName == embeddedPlayToolsPath {
-                    result = embeddedPlayToolsPath
+                if isLegacyLoadPath(dylibName) || isCurrentLoadPath(dylibName) {
+                    result.append(dylibName)
                 }
-                return result != nil
             }
             return false
         }
         return result
+    }
+
+    private static func replacePlayToolsLoadCommands(in exec: URL, payload: URL, with newPath: String?) throws {
+        let paths = try playToolsLoadPaths(in: exec)
+        let expected = newPath.map { [$0] } ?? []
+        let fileManager = FileManager.default
+        let obsoleteDylibs = [legacyFrameworkName, frameworkName].compactMap { name -> URL? in
+            let dylib = payload.appendingPathComponent("Frameworks")
+                .appendingPathComponent(name).appendingPathExtension("dylib")
+            return newPath != "@executable_path/Frameworks/\(name).dylib" &&
+                fileManager.fileExists(atPath: dylib.path) ? dylib : nil
+        }
+        if paths == expected {
+            for dylib in obsoleteDylibs { try fileManager.removeItem(at: dylib) }
+            return
+        }
+
+        let work = payload.appendingPathComponent(".playtools-\(UUID().uuidString)")
+        try fileManager.createDirectory(at: work, withIntermediateDirectories: false)
+        var preserveWork = false
+        defer { if !preserveWork { try? fileManager.removeItem(at: work) } }
+        let binary = work.appendingPathComponent("Executable")
+        try fileManager.copyItem(at: exec, to: binary)
+        var movedDylibs: [URL] = []
+        do {
+            for dylib in obsoleteDylibs {
+                try fileManager.moveItem(at: dylib, to: work.appendingPathComponent(dylib.lastPathComponent))
+                movedDylibs.append(dylib)
+            }
+            try updatePlayToolsLoadCommands(in: binary, removing: paths.filter { $0 != newPath }, adding: newPath)
+            guard try playToolsLoadPaths(in: binary) == expected else {
+                throw PlayCoverError.playToolsLoadCommandFailed
+            }
+            // Only replace the live executable once its load commands have been verified.
+            _ = try fileManager.replaceItemAt(exec, withItemAt: binary)
+        } catch {
+            for dylib in movedDylibs {
+                do {
+                    try fileManager.moveItem(at: work.appendingPathComponent(dylib.lastPathComponent), to: dylib)
+                } catch {
+                    preserveWork = true
+                    Log.shared.error(error)
+                }
+            }
+            throw error
+        }
+    }
+
+    private static func updatePlayToolsLoadCommands(in binary: URL,
+                                                    removing paths: [String], adding newPath: String?) throws {
+        for path in paths {
+            var removed = false
+            Inject.removeMachO(machoPath: binary.path, cmdType: .loadDylib, backup: false, injectPath: path) {
+                removed = $0
+            }
+            guard removed else { throw PlayCoverError.playToolsLoadCommandFailed }
+        }
+
+        let remaining = try playToolsLoadPaths(in: binary)
+        if remaining.isEmpty, let newPath = newPath {
+            var injected = false
+            Inject.injectMachO(machoPath: binary.path, cmdType: .loadDylib, backup: false, injectPath: newPath) {
+                injected = $0
+            }
+            guard injected else { throw PlayCoverError.playToolsLoadCommandFailed }
+        }
     }
 
     static func isInstalled() throws -> Bool {

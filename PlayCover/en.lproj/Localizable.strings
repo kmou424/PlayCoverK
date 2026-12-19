@@ -197,6 +197,11 @@
 "settings.toggle.hideTitleBar" = "Hide titlebar";
 "settings.toggle.floatingWindow" = "Floating window";
 "settings.noPlayTools" = "PlayToolsK is not installed in this app";
+"settings.legacyPlayTools" = "Legacy PlayTools detected. Upgrade to PlayToolsK in Misc.";
+"settings.injectPlayToolsInMisc" = "Inject PlayToolsK in Misc to use enhancements.";
+"settings.upgradePlayTools" = "Upgrade to PlayToolsK";
+"settings.removeLegacyPlayTools" = "Remove PlayTools";
+"error.playToolsLoadCommandFailed" = "Could not update PlayTools load commands.";
 "settings.highResolution" = "High resolution may cause crashing";
 "settings.picker.scaler" = "Resolution Scaler";
 

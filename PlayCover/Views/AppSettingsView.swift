@@ -23,8 +23,12 @@ struct AppSettingsView: View {
     @State var resetSettingsCompletedAlert = false
     @State var closeView = false
     @State var appIcon: NSImage?
-    @State var hasPlayTools: Bool?
+    @State private var playToolsState: PlayToolsInstallState? = nil
     @State var hasAlias: Bool?
+
+    private var hasPlayTools: Bool? {
+        playToolsState.map { $0 == .current }
+    }
 
     @State private var currentTask = BlockingTask.none
     @State private var cache = DataCache.instance
@@ -58,10 +62,9 @@ struct AppSettingsView: View {
                         Spacer()
                     }
 
-                    let noPlayToolsWarning = Image(systemName: "exclamationmark.triangle")
-                    let warning = NSLocalizedString("settings.noPlayTools", comment: "")
-
-                    if !(hasPlayTools ?? true) {
+                    if let warningKey = playToolsState?.warningKey {
+                        let noPlayToolsWarning = Image(systemName: "exclamationmark.triangle")
+                        let warning = NSLocalizedString(warningKey, comment: "")
                         HStack {
                             Text("\(noPlayToolsWarning) \(warning)")
                                 .font(.caption)
@@ -87,20 +90,20 @@ struct AppSettingsView: View {
                     }
                     .disabled(!(hasPlayTools ?? true))
                 BypassesView(settings: $viewModel.settings,
-                             hasPlayTools: $hasPlayTools,
+                             hasPlayTools: hasPlayTools,
                              task: $currentTask,
                              app: viewModel.app)
                     .tabItem {
                         Text("settings.tab.bypasses")
                     }
                     .disabled(!(hasPlayTools ?? true))
-                EnhancementsView(settings: $viewModel.settings, hasPlayTools: hasPlayTools == true)
+                EnhancementsView(settings: viewModel.settings, playToolsState: playToolsState)
                     .tabItem {
                         Text("settings.tab.enhancements")
                     }
                 MiscView(settings: $viewModel.settings,
                          closeView: $closeView,
-                         hasPlayTools: $hasPlayTools,
+                         playToolsState: $playToolsState,
                          hasAlias: $hasAlias,
                          task: $currentTask,
                          app: viewModel.app,
@@ -142,7 +145,7 @@ struct AppSettingsView: View {
             dismiss()
         }
         .task(priority: .background) {
-            hasPlayTools = viewModel.app.hasPlayTools()
+            playToolsState = viewModel.app.playToolsInstallState()
             hasAlias = viewModel.app.hasAlias()
         }
         .padding()
@@ -530,7 +533,7 @@ struct GraphicsView: View {
 
 struct BypassesView: View {
     @Binding var settings: AppSettings
-    @Binding var hasPlayTools: Bool?
+    var hasPlayTools: Bool?
     @Binding var task: BlockingTask
     @AppStorage("settings.settings.playChain") private var playChain = false
     @AppStorage("settings.settings.playChainDebugging") private var playChainDebugging = false
@@ -540,11 +543,11 @@ struct BypassesView: View {
     var app: PlayApp
 
     init(settings: Binding<AppSettings>,
-         hasPlayTools: Binding<Bool?>,
+         hasPlayTools: Bool?,
          task: Binding<BlockingTask>,
          app: PlayApp) {
         self._settings = settings
-        self._hasPlayTools = hasPlayTools
+        self.hasPlayTools = hasPlayTools
         self._task = task
         self.app = app
 
@@ -618,10 +621,16 @@ struct BypassesView: View {
 }
 
 struct EnhancementsView: View {
-    @Binding var settings: AppSettings
-    var hasPlayTools: Bool
+    var settings: AppSettings
+    var playToolsState: PlayToolsInstallState?
+    @State private var isEnabled = false
     @State private var showRiskWarning = false
     @State private var targetText = ""
+    @FocusState private var targetFocused: Bool
+
+    private var hasPlayTools: Bool {
+        playToolsState == nil || playToolsState == .current
+    }
 
     private var targetFPS: Int? {
         guard let value = Int(targetText), AppSettingsData.unityFPSRange.contains(value) else { return nil }
@@ -629,13 +638,42 @@ struct EnhancementsView: View {
     }
 
     private var unlockEnabled: Binding<Bool> {
-        Binding(get: { settings.settings.unityFPSUnlock }, set: { enabled in
-            if enabled && !settings.settings.unityFPSUnlockRiskAccepted {
-                showRiskWarning = true
-            } else {
-                settings.settings.unityFPSUnlock = enabled
+        Binding(get: { isEnabled }, set: toggleUnlock)
+    }
+
+    private var targetInput: Binding<String> {
+        Binding(get: { targetText }, set: { text in
+            targetText = text
+            if let target = Int(text), AppSettingsData.unityFPSRange.contains(target),
+               target != settings.settings.unityFPSUnlockTarget {
+                var data = settings.settings
+                data.unityFPSUnlockTarget = target
+                settings.settings = data
             }
         })
+    }
+
+    private func setUnlockEnabled(_ enabled: Bool, acceptRisk: Bool = false) {
+        var data = settings.settings
+        if data.unityFPSUnlock != enabled || (acceptRisk && !data.unityFPSUnlockRiskAccepted) {
+            if acceptRisk { data.unityFPSUnlockRiskAccepted = true }
+            data.unityFPSUnlock = enabled
+            settings.settings = data
+        }
+        isEnabled = enabled
+    }
+
+    private func toggleUnlock(_ enabled: Bool) {
+        if enabled && !settings.settings.unityFPSUnlockRiskAccepted {
+            // Let the native checkbox settle in the off state before presenting the alert.
+            isEnabled = enabled
+            DispatchQueue.main.async {
+                setUnlockEnabled(false)
+                showRiskWarning = true
+            }
+        } else {
+            setUnlockEnabled(enabled)
+        }
     }
 
     var body: some View {
@@ -647,23 +685,19 @@ struct EnhancementsView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
                 if !hasPlayTools {
-                    Text("settings.noPlayTools")
+                    Text(playToolsState == .legacy ? "settings.legacyPlayTools" : "settings.injectPlayToolsInMisc")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
-                if settings.settings.unityFPSUnlock {
+                if isEnabled && settings.settings.unityFPSUnlockRiskAccepted {
                     HStack {
                         Text("settings.enhancements.unityFPSTarget")
                         Spacer()
-                        TextField("settings.enhancements.unityFPSTarget", text: $targetText)
+                        TextField("settings.enhancements.unityFPSTarget", text: targetInput)
                             .labelsHidden()
                             .accessibilityLabel(Text("settings.enhancements.unityFPSTarget"))
                             .frame(width: 100)
-                            .onChange(of: targetText) { _ in
-                                if let targetFPS = targetFPS, targetFPS != settings.settings.unityFPSUnlockTarget {
-                                    settings.settings.unityFPSUnlockTarget = targetFPS
-                                }
-                            }
+                            .focused($targetFocused)
                     }
                     .disabled(!hasPlayTools)
                     if targetFPS == nil {
@@ -680,21 +714,22 @@ struct EnhancementsView: View {
             .padding()
         }
         .onAppear {
+            isEnabled = settings.settings.unityFPSUnlock
             targetText = String(settings.settings.unityFPSUnlockTarget)
         }
         .onChange(of: settings.settings.unityFPSUnlock) { enabled in
-            if enabled {
-                targetText = String(settings.settings.unityFPSUnlockTarget)
+            isEnabled = enabled
+        }
+        .onChange(of: settings.settings.unityFPSUnlockTarget) { target in
+            if !targetFocused && Int(targetText) != target {
+                targetText = String(target)
             }
         }
         .alert("settings.enhancements.unityFPSWarningTitle", isPresented: $showRiskWarning) {
-            Button("button.Cancel", role: .cancel) {}
+            Button("button.Cancel", role: .cancel) { setUnlockEnabled(false) }
             Button("settings.enhancements.unityFPSWarningConfirm", role: .destructive) {
                 guard hasPlayTools else { return }
-                var data = settings.settings
-                data.unityFPSUnlockRiskAccepted = true
-                data.unityFPSUnlock = true
-                settings.settings = data
+                setUnlockEnabled(true, acceptRisk: true)
             }
         } message: {
             Text("settings.enhancements.unityFPSWarningMessage")
@@ -705,7 +740,7 @@ struct EnhancementsView: View {
 struct MiscView: View {
     @Binding var settings: AppSettings
     @Binding var closeView: Bool
-    @Binding var hasPlayTools: Bool?
+    @Binding var playToolsState: PlayToolsInstallState?
     @Binding var hasAlias: Bool?
     @Binding var task: BlockingTask
     @AppStorage("settings.settings.discordActivity.enable") private var discordActivity = false
@@ -718,6 +753,19 @@ struct MiscView: View {
     @State private var showCustomPluginWarning = false
     var app: PlayApp
     @State var applicationCategoryType: LSApplicationCategoryType
+
+    private var hasPlayTools: Bool? {
+        playToolsState.map { $0 == .current }
+    }
+
+    private var playToolsButtonTitle: LocalizedStringKey {
+        switch playToolsState {
+        case .legacy: return "settings.upgradePlayTools"
+        case .current: return "settings.removePlayTools"
+        default: return "alert.install.injectPlayTools"
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack {
@@ -843,33 +891,17 @@ struct MiscView: View {
                 CustomDylibView(app: app,
                                 showCustomPluginWarning: $showCustomPluginWarning,
                                 hasShownCustomPluginWarning: $hasShownCustomPluginWarning,
-                                hasPlayTools: $hasPlayTools,
+                                hasPlayTools: hasPlayTools,
                                 userDylibs: $userDylibs)
                 HStack {
                     Spacer()
+                    if playToolsState == .legacy {
+                        Button("settings.removeLegacyPlayTools") { changePlayTools(remove: true) }
+                    }
                     Button {
-                        task = .playTools
-                        Task(priority: .userInitiated) {
-                            if hasPlayTools ?? true {
-                                await PlayTools.removeFromApp(app.executable)
-                            } else {
-                                do {
-                                    try await PlayTools.installInIPA(app.executable)
-                                } catch {
-                                    Log.shared.error(error)
-                                }
-                            }
-
-                            Task { @MainActor in
-                                AppsVM.shared.filteredApps = []
-                                AppsVM.shared.fetchApps()
-                            }
-
-                            task = .none
-                            closeView.toggle()
-                        }
+                        changePlayTools(remove: playToolsState == .current)
                     } label: {
-                        Text((hasPlayTools ?? true) ? "settings.removePlayTools" : "alert.install.injectPlayTools")
+                        Text(playToolsButtonTitle)
                             .opacity(task == .playTools ? 0 : 1)
                             .overlay {
                                 if task == .playTools {
@@ -878,9 +910,31 @@ struct MiscView: View {
                             }
                     }
                     .buttonStyle(.borderedProminent).tint(Color.red)
+                    .disabled(playToolsState == nil)
                 }
             }
             .padding()
+        }
+    }
+
+    private func changePlayTools(remove: Bool) {
+        task = .playTools
+        Task(priority: .userInitiated) { @MainActor in
+            defer {
+                playToolsState = app.playToolsInstallState()
+                task = .none
+                AppsVM.shared.fetchApps()
+            }
+            do {
+                if remove {
+                    try await PlayTools.removeFromApp(app.executable)
+                } else {
+                    try await PlayTools.installInIPA(app.executable)
+                }
+                closeView = true
+            } catch {
+                Log.shared.error(error)
+            }
         }
     }
 
@@ -898,7 +952,7 @@ struct CustomDylibView: View {
     var app: PlayApp
     @Binding var showCustomPluginWarning: Bool
     @Binding var hasShownCustomPluginWarning: Bool
-    @Binding var hasPlayTools: Bool?
+    var hasPlayTools: Bool?
     @Binding var userDylibs: [URL]
 
     var body: some View {
@@ -991,7 +1045,7 @@ struct CustomDylibView: View {
 
 struct InfoView: View {
     @State var info: AppInfo
-    @State var hasPlayTools: Bool
+    var hasPlayTools: Bool
 
     var body: some View {
         List {
