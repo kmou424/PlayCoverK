@@ -1,0 +1,190 @@
+--- a/PlayTools.xcodeproj/project.pbxproj
++++ b/PlayTools.xcodeproj/project.pbxproj
+@@ -48,6 +48,7 @@
+ 		95D474FB2C0BA77B0072797F /* JoystickElement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D474FA2C0BA77B0072797F /* JoystickElement.swift */; };
+ 		95D474FF2C0BDAB20072797F /* DraggableButtonElement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D474FE2C0BDAB20072797F /* DraggableButtonElement.swift */; };
+ 		AA71970B287A44D200623C15 /* PlayLoader.m in Sources */ = {isa = PBXBuildFile; fileRef = AA719702287A44D200623C15 /* PlayLoader.m */; };
++		F4B6057E396A4D9B932C57B0 /* PlayAppGroupRedirection.m in Sources */ = {isa = PBXBuildFile; fileRef = F4B6057E396A4D9B932C57B1 /* PlayAppGroupRedirection.m */; };
+ 		AA71970D287A44D200623C15 /* PlaySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA719704287A44D200623C15 /* PlaySettings.swift */; };
+ 		AA71970E287A44D200623C15 /* PlayLoader.h in Headers */ = {isa = PBXBuildFile; fileRef = AA719705287A44D200623C15 /* PlayLoader.h */; };
+ 		AA71970F287A44D200623C15 /* PlayCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA719706287A44D200623C15 /* PlayCover.swift */; };
+@@ -148,6 +149,7 @@
+ 		95D474FE2C0BDAB20072797F /* DraggableButtonElement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraggableButtonElement.swift; sourceTree = "<group>"; };
+ 		AA7196D8287A447700623C15 /* PlayToolsK.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = PlayToolsK.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+ 		AA719702287A44D200623C15 /* PlayLoader.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PlayLoader.m; sourceTree = "<group>"; };
++		F4B6057E396A4D9B932C57B1 /* PlayAppGroupRedirection.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PlayAppGroupRedirection.m; sourceTree = "<group>"; };
+ 		AA719704287A44D200623C15 /* PlaySettings.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PlaySettings.swift; sourceTree = "<group>"; };
+ 		AA719705287A44D200623C15 /* PlayLoader.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PlayLoader.h; sourceTree = "<group>"; };
+ 		AA719706287A44D200623C15 /* PlayCover.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PlayCover.swift; sourceTree = "<group>"; };
+@@ -452,6 +454,7 @@
+ 				AA719706287A44D200623C15 /* PlayCover.swift */,
+ 				AA719705287A44D200623C15 /* PlayLoader.h */,
+ 				AA719702287A44D200623C15 /* PlayLoader.m */,
++				F4B6057E396A4D9B932C57B1 /* PlayAppGroupRedirection.m */,
+ 				AA719708287A44D200623C15 /* PlayTools.h */,
+ 				2847AE47298EFC0F00B0F983 /* PlayScreen.swift */,
+ 			);
+@@ -762,6 +765,7 @@
+ 				AA7197AA287A481500623C15 /* Toast.swift in Sources */,
+ 				AA719789287A480D00623C15 /* PlayInput.swift in Sources */,
+ 				AA71970B287A44D200623C15 /* PlayLoader.m in Sources */,
++				F4B6057E396A4D9B932C57B0 /* PlayAppGroupRedirection.m in Sources */,
+ 				9555ED332C058E36006E469C /* DebugController.swift in Sources */,
+ 				9562D1512AB484C7002C329D /* EventAdapters.swift in Sources */,
+ 				AA7197AF287A481500623C15 /* KeyCodeNames.swift in Sources */,
+--- a/PlayTools/PlayLoader.h
++++ b/PlayTools/PlayLoader.h
+@@ -10,6 +10,8 @@
+    __attribute__((used)) static struct{ const void* replacement; const void* replacee; } _interpose_##_replacee \
+             __attribute__ ((section ("__DATA,__interpose"))) = { (const void*)(unsigned long)&_replacement, (const void*)(unsigned long)&_replacee };
+ 
++void PlayInstallAppGroupRedirection(BOOL containers, BOOL defaults);
++
+ @interface PlayLoader : NSObject
+ 
+ @end
+--- a/PlayTools/PlayLoader.m
++++ b/PlayTools/PlayLoader.m
+@@ -336,6 +336,8 @@
+ @implementation PlayLoader
+ 
+ static void __attribute__((constructor)) initialize(void) {
++    PlaySettings *settings = [PlaySettings shared];
++    PlayInstallAppGroupRedirection(settings.redirectAppGroupContainers, settings.redirectAppGroupDefaults);
+     [PlayCover launch];
+     [[PlaySettings shared] startUnityFPSUnlock];
+     
+--- a/PlayTools/PlaySettings.swift
++++ b/PlayTools/PlaySettings.swift
+@@ -105,6 +105,9 @@
+     lazy var maaToolsBindHost = settingsData.maaToolsBindHost ?? "127.0.0.1"
+     lazy var maaToolsPort = settingsData.maaToolsPort ?? 1717
+ 
++    @objc var redirectAppGroupContainers: Bool { settingsData.redirectAppGroupContainers ?? false }
++    @objc var redirectAppGroupDefaults: Bool { settingsData.redirectAppGroupDefaults ?? false }
++
+     @objc lazy var unityFPSUnlock = (settingsData.unityFPSUnlock ?? false)
+         && (settingsData.unityFPSUnlockRiskAccepted ?? false)
+ 
+@@ -213,4 +216,6 @@
+     var maaTools: Bool? = false
+     var maaToolsBindHost: String? = "127.0.0.1"
+     var maaToolsPort: Int? = 1717
++    var redirectAppGroupContainers: Bool? = false
++    var redirectAppGroupDefaults: Bool? = false
+ }
+diff --git a/PlayTools/PlayAppGroupRedirection.m b/PlayTools/PlayAppGroupRedirection.m
+new file mode 100644
+--- /dev/null
++++ b/PlayTools/PlayAppGroupRedirection.m
+@@ -0,0 +1,110 @@
++#import "PlayLoader.h"
++#import "NSObject+Swizzle.h"
++#import <fcntl.h>
++#import <os/log.h>
++#import <sys/stat.h>
++#import <unistd.h>
++
++static BOOL IsAppGroupIdentifierSafe(NSString *identifier) {
++    return identifier.length > 0 && ![identifier isEqualToString:@"."] &&
++        ![identifier containsString:@".."] && ![identifier containsString:@"/"] &&
++        ![identifier containsString:@"\\"] &&
++        [identifier rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location == NSNotFound;
++}
++
++static NSURL *CreatePrivateGroupDirectory(NSString *identifier) {
++    NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier;
++    NSString *home = NSHomeDirectory();
++    // A non-sandboxed process may see the user's home here. Never redirect there.
++    NSArray<NSString *> *homeComponents = home.pathComponents;
++    NSUInteger count = homeComponents.count;
++    if (count < 3 || ![homeComponents[count - 1] isEqualToString:@"Data"] ||
++        ![homeComponents[count - 2] isEqualToString:bundleIdentifier] ||
++        ![homeComponents[count - 3] isEqualToString:@"Containers"]) {
++        return nil;
++    }
++
++    const int flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
++    int directory = open(home.fileSystemRepresentation, flags);
++    if (directory < 0) return nil;
++
++    NSURL *url = [NSURL fileURLWithPath:home isDirectory:YES];
++    for (NSString *component in @[@"Library", @"Application Support", @"PlayCoverGroupContainers", identifier]) {
++        const char *name = component.fileSystemRepresentation;
++        int child = -1;
++        // Anchor creation to the open parent and refuse existing symlinks at each level.
++        if (name && (mkdirat(directory, name, S_IRWXU) == 0 || errno == EEXIST)) {
++            child = openat(directory, name, flags);
++        }
++        close(directory);
++        if (child < 0) return nil;
++        directory = child;
++        url = [url URLByAppendingPathComponent:component isDirectory:YES];
++    }
++    close(directory);
++    return url;
++}
++
++@interface NSFileManager (PlayAppGroupRedirection)
++- (nullable NSURL *)pc_containerURLForSecurityApplicationGroupIdentifier:(NSString *)identifier;
++@end
++
++@implementation NSFileManager (PlayAppGroupRedirection)
++
++- (NSURL *)pc_containerURLForSecurityApplicationGroupIdentifier:(NSString *)identifier {
++    if (!IsAppGroupIdentifierSafe(identifier)) return nil;
++
++    NSURL *url = CreatePrivateGroupDirectory(identifier);
++    if (url) return url;
++
++    static dispatch_once_t failureLogged;
++    dispatch_once(&failureLogged, ^{
++        os_log_error(OS_LOG_DEFAULT, "[PlayToolsK AppGroup] Private directory unavailable");
++    });
++    return [self pc_containerURLForSecurityApplicationGroupIdentifier:identifier];
++}
++
++@end
++
++@interface NSUserDefaults (PlayAppGroupRedirection)
++- (nullable instancetype)pc_initWithSuiteName:(nullable NSString *)suiteName __attribute__((objc_method_family(init)));
++@end
++
++@implementation NSUserDefaults (PlayAppGroupRedirection)
++
++- (instancetype)pc_initWithSuiteName:(NSString *)suiteName {
++    NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier;
++    static _Thread_local BOOL redirecting;
++    if (redirecting || ![suiteName hasPrefix:@"group."] || suiteName.length <= 6 ||
++        bundleIdentifier.length == 0 || [suiteName isEqualToString:bundleIdentifier] ||
++        !IsAppGroupIdentifierSafe(suiteName)) {
++        return [self pc_initWithSuiteName:suiteName];
++    }
++
++    // A fixed prefix keeps the private suite out of the group.* namespace even when the bundle ID starts with group.
++    NSString *privateSuite = [NSString stringWithFormat:@"playcover.pcgroup.%@.%@", bundleIdentifier, suiteName];
++    redirecting = YES;
++    @try {
++        return [self pc_initWithSuiteName:privateSuite];
++    } @finally {
++        redirecting = NO;
++    }
++}
++
++@end
++
++void PlayInstallAppGroupRedirection(BOOL containers, BOOL defaults) {
++    if (!containers && !defaults) return;
++
++    static dispatch_once_t installOnce;
++    dispatch_once(&installOnce, ^{
++        if (containers) {
++            [NSFileManager.class swizzleInstanceMethod:@selector(containerURLForSecurityApplicationGroupIdentifier:)
++                                           withMethod:@selector(pc_containerURLForSecurityApplicationGroupIdentifier:)];
++        }
++        if (defaults) {
++            [NSUserDefaults.class swizzleInstanceMethod:@selector(initWithSuiteName:)
++                                            withMethod:@selector(pc_initWithSuiteName:)];
++        }
++    });
++}

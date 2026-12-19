@@ -622,6 +622,7 @@
 				"$(SRCROOT)/Scripts/PlayTools/webview-identity.patch",
 				"$(SRCROOT)/Scripts/PlayTools/paths-isolation.patch",
 				"$(SRCROOT)/Scripts/PlayTools/maatools.patch",
+				"$(SRCROOT)/Scripts/PlayTools/appgroup-redirect.patch",
 				"$(SRCROOT)/Scripts/PlayTools/swiftpm-lock.json",
 			);
 			name = "Build PlayTools";

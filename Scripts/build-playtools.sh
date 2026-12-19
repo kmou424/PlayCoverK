@@ -17,7 +17,8 @@ printf '%s  %s\n' "$archive_sha256" "$archive" | shasum -a 256 -c -
 tar -xzf "$archive" -C "$work"
 source="$work/PlayTools-$revision"
 patch_dir="$scripts/PlayTools"
-patches=(playchain.patch playchain-google-auth.patch unity-fps.patch webview-identity.patch paths-isolation.patch maatools.patch)
+patches=(playchain.patch playchain-google-auth.patch unity-fps.patch webview-identity.patch
+         paths-isolation.patch maatools.patch appgroup-redirect.patch)
 for patch in "${patches[@]}"; do
     git -C "$source" apply "$patch_dir/$patch"
 done

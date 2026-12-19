@@ -376,4 +376,8 @@
 "settings.enhancements.maaToolsWarningTitle" = "Enable MaaTools automation?";
 "settings.enhancements.maaToolsWarningConfirm" = "Enable Automation";
 "settings.enhancements.maaToolsWarningMessage" = "MaaTools has no authentication or TLS. Any local process that can reach the configured endpoint can read the game's screen, submit touches and terminate the game.";
+"settings.enhancements.appGroupRedirection" = "Sandbox shared data redirection (experimental)";
+"settings.enhancements.appGroupContainers" = "App Group file containers";
+"settings.enhancements.appGroupDefaults" = "App Group shared preferences";
+"settings.enhancements.appGroupRedirectionHelp" = "Changes apply the next time you launch the app. Each app keeps its own group files and preferences.";
 

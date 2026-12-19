@@ -470,3 +470,7 @@
 "settings.enhancements.maaToolsWarningTitle" = "启用 MaaTools 自动化？";
 "settings.enhancements.maaToolsWarningConfirm" = "启用自动化";
 "settings.enhancements.maaToolsWarningMessage" = "MaaTools 无身份验证或 TLS。任何可访问配置端点的本机进程均可读取游戏画面、发送触控和终止游戏。";
+"settings.enhancements.appGroupRedirection" = "沙箱共享数据重定向（实验性）";
+"settings.enhancements.appGroupContainers" = "App Group 文件容器";
+"settings.enhancements.appGroupDefaults" = "App Group 共享偏好设置";
+"settings.enhancements.appGroupRedirectionHelp" = "更改将在下次启动应用时生效。各应用的 App Group 文件和偏好设置独立保存。";

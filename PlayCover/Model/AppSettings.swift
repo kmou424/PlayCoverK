@@ -59,6 +59,8 @@ struct AppSettingsData: Codable {
     var maaTools = false
     var maaToolsBindHost = "127.0.0.1"
     var maaToolsPort = 1717
+    var redirectAppGroupContainers = false
+    var redirectAppGroupDefaults = false
 
     static let unityFPSRange = 30...240
     static let maaToolsPortRange = 1...65535
@@ -136,6 +138,8 @@ struct AppSettingsData: Codable {
         maaToolsBindHost = Self.maaToolsBindHostKind(host) != .invalid ? host : "127.0.0.1"
         let port = (try? container.decodeIfPresent(Int.self, forKey: .maaToolsPort)) ?? 1717
         maaToolsPort = Self.maaToolsPortRange.contains(port) ? port : 1717
+        redirectAppGroupContainers = try container.decodeIfPresent(Bool.self, forKey: .redirectAppGroupContainers) ?? false
+        redirectAppGroupDefaults = try container.decodeIfPresent(Bool.self, forKey: .redirectAppGroupDefaults) ?? false
     }
 }
 

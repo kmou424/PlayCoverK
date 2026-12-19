@@ -711,6 +711,8 @@ struct EnhancementsView: View {
                 }
                 Divider()
                 MaaToolsSettingsView(settings: settings, hasPlayTools: playToolsState == .current)
+                Divider()
+                AppGroupRedirectionSettingsView(settings: settings, hasPlayTools: playToolsState == .current)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
@@ -855,6 +857,56 @@ private struct MaaToolsSettingsView: View {
             }
         } message: {
             Text("settings.enhancements.maaToolsWarningMessage")
+        }
+    }
+}
+
+private struct AppGroupRedirectionSettingsView: View {
+    var settings: AppSettings
+    var hasPlayTools: Bool
+
+    private struct Selection: Equatable {
+        var enabled = false
+        var containers = true
+        var defaults = true
+    }
+
+    @State private var selection = Selection()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle("settings.enhancements.appGroupRedirection", isOn: $selection.enabled)
+            if selection.enabled {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("settings.enhancements.appGroupContainers", isOn: $selection.containers)
+                    Toggle("settings.enhancements.appGroupDefaults", isOn: $selection.defaults)
+                }
+                .padding(.leading, 20)
+            }
+            Text("settings.enhancements.appGroupRedirectionHelp")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .disabled(!hasPlayTools)
+        .onAppear {
+            let data = settings.settings
+            let enabled = data.redirectAppGroupContainers || data.redirectAppGroupDefaults
+            selection = Selection(enabled: enabled,
+                                  containers: !enabled || data.redirectAppGroupContainers,
+                                  defaults: !enabled || data.redirectAppGroupDefaults)
+        }
+        .onChange(of: selection) { selection in
+            guard hasPlayTools else { return }
+            var data = settings.settings
+            let containers = selection.enabled && selection.containers
+            let defaults = selection.enabled && selection.defaults
+            guard data.redirectAppGroupContainers != containers || data.redirectAppGroupDefaults != defaults else {
+                return
+            }
+            data.redirectAppGroupContainers = containers
+            data.redirectAppGroupDefaults = defaults
+            settings.settings = data
         }
     }
 }
