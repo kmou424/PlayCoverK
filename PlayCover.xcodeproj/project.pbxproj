@@ -617,6 +617,7 @@
 			inputPaths = (
 				"$(SRCROOT)/Scripts/build-playtools.sh",
 				"$(SRCROOT)/Scripts/PlayTools/playchain.patch",
+				"$(SRCROOT)/Scripts/PlayTools/playchain-google-auth.patch",
 				"$(SRCROOT)/Scripts/PlayTools/unity-fps.patch",
 				"$(SRCROOT)/Scripts/PlayTools/webview-identity.patch",
 				"$(SRCROOT)/Scripts/PlayTools/paths-isolation.patch",
