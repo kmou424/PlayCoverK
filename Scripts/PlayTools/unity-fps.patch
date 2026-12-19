@@ -7,7 +7,7 @@
 +import QuartzCore
  import UIKit
  
-@@ -99,8 +102,114 @@
+@@ -99,8 +102,188 @@
      @objc lazy var blockSleepSpamming = settingsData.blockSleepSpamming
  
      @objc lazy var ignoreUnityKeyboardInitializationError = settingsData.ignoreUnityKeyboardInitializationError
@@ -41,15 +41,23 @@
 +    }
 +
 +    private static var started = false
++    private static var displayLinkInstalled = false
 +    fileprivate static var displayLinkTarget = 120
 +
 +    private static func installDisplayLink(target: Int) {
++        guard !displayLinkInstalled else { return }
++        displayLinkInstalled = true
 +        displayLinkTarget = target
 +        exchange(#selector(setter: CADisplayLink.preferredFramesPerSecond),
 +                 #selector(CADisplayLink.playcoverPreferredFramesPerSecond(_:)))
 +        if #available(iOS 15.0, macCatalyst 15.0, *) {
 +            exchange(#selector(setter: CADisplayLink.preferredFrameRateRange),
 +                     #selector(CADisplayLink.playcoverPreferredFrameRateRange(_:)))
++        }
++        if let original = class_getClassMethod(CADisplayLink.self, NSSelectorFromString("displayLinkWithTarget:selector:")),
++           let replacement = class_getClassMethod(CADisplayLink.self,
++                                                   #selector(CADisplayLink.playcoverDisplayLink(withTarget:selector:))) {
++            method_exchangeImplementations(original, replacement)
 +        }
 +    }
 +
@@ -106,7 +114,73 @@
 +    }
 +}
 +
++private final class DisplayLinkPacer: NSObject {
++    private weak var target: AnyObject?
++    private let selector: Selector
++    private let period: CFTimeInterval
++    private var lastTimestamp: CFTimeInterval?
++    private var nextDeadline: CFTimeInterval = 0
++
++    private init(target: AnyObject, selector: Selector, targetFPS: Int) {
++        self.target = target
++        self.selector = selector
++        period = 1.0 / Double(targetFPS)
++    }
++
++    static func make(target: AnyObject, selector: Selector, targetFPS: Int) -> DisplayLinkPacer? {
++        // PlayInput polls the main dispatch queue at the display's native cadence.
++        guard let targetClass = object_getClass(target),
++              Bundle(for: targetClass) != Bundle(for: PlaySettings.self),
++              let method = class_getInstanceMethod(targetClass, selector) else { return nil }
++        let arguments = method_getNumberOfArguments(method)
++        guard arguments == 2 || arguments == 3 else { return nil }
++        return DisplayLinkPacer(target: target, selector: selector, targetFPS: targetFPS)
++    }
++
++    @objc func tick(_ link: CADisplayLink) {
++        guard let target = target else {
++            link.invalidate()
++            return
++        }
++        let timestamp = link.targetTimestamp
++        if let previous = lastTimestamp, timestamp >= previous,
++           timestamp - previous <= max(period * 4, 0.25) {
++            lastTimestamp = timestamp
++            guard timestamp + period * 0.01 >= nextDeadline else { return }
++            nextDeadline += period
++            if timestamp - nextDeadline > period {
++                nextDeadline = timestamp + period
++            }
++        } else {
++            lastTimestamp = timestamp
++            nextDeadline = timestamp + period
++        }
++
++        guard let method = class_getInstanceMethod(object_getClass(target), selector) else { return }
++        let implementation = method_getImplementation(method)
++        switch method_getNumberOfArguments(method) {
++        case 3:
++            typealias Callback = @convention(c) (AnyObject, Selector, CADisplayLink) -> Void
++            unsafeBitCast(implementation, to: Callback.self)(target, selector, link)
++        case 2:
++            typealias Callback = @convention(c) (AnyObject, Selector) -> Void
++            unsafeBitCast(implementation, to: Callback.self)(target, selector)
++        default:
++            break
++        }
++    }
++}
++
 +private extension CADisplayLink {
++    @objc(playcoverDisplayLinkWithTarget:selector:)
++    dynamic class func playcoverDisplayLink(withTarget target: AnyObject, selector: Selector) -> CADisplayLink {
++        guard let proxy = DisplayLinkPacer.make(target: target, selector: selector,
++                                                targetFPS: UnityFPSUnlock.displayLinkTarget) else {
++            return playcoverDisplayLink(withTarget: target, selector: selector)
++        }
++        return playcoverDisplayLink(withTarget: proxy, selector: #selector(DisplayLinkPacer.tick(_:)))
++    }
++
 +    @objc dynamic func playcoverPreferredFramesPerSecond(_ requested: Int) {
 +        playcoverPreferredFramesPerSecond(UnityFPSUnlock.displayLinkTarget)
 +    }
@@ -122,7 +196,7 @@
  struct AppSettingsData: Codable {
      var keymapping = true
      var sensitivity: Float = 50
-@@ -134,4 +246,8 @@
+@@ -134,4 +320,8 @@
      var resizableAspectRatioHeight = 0
      var blockSleepSpamming = false
      var ignoreUnityKeyboardInitializationError = false
