@@ -81,6 +81,14 @@ bypass:
     - (allow file* file-read* file-read-metadata file-ioctl (subpath "${HomeDirectory}/Library/Containers/"))
     - (allow file* file-read* file-read-metadata file-ioctl (subpath "${HomeDirectory}/Library/Group Containers/"))
     - (allow file* file-read* file-read-metadata file-ioctl (subpath "${HomeDirectory}/Library/Spelling/"))
+    - |
+        (allow file-read-metadata
+            (path-ancestors "/Library/Input Methods")
+            (path-ancestors "${HomeDirectory}/Library/Input Methods"))
+    - |
+        (allow file-read* file-read-metadata
+            (subpath "/Library/Input Methods")
+            (subpath "${HomeDirectory}/Library/Input Methods"))
     - (allow file* file-read* file-read-metadata file-ioctl (subpath "/usr/share/icu/"))
     - (allow file* file-read* file-read-metadata file-ioctl (literal "/System/Library/CoreServices/SystemVersion.bundle"))
     - (allow file* file-read* file-read-metadata file-ioctl (subpath "/System/"))

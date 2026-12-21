@@ -92,6 +92,9 @@ class PlayApp: BaseApp {
 
             if try !isInfoPlistSigned() {
                 try Shell.signApp(executable)
+                InputMethodCache.clear(for: info.bundleIdentifier, afterSigning: true)
+            } else if settings.settings.bypass {
+                InputMethodCache.clear(for: info.bundleIdentifier, afterSigning: false)
             }
 
             // Wait for keychain unlock to finish before continuing
@@ -388,11 +391,59 @@ extension PlayApp {
             let conf = try Entitlements.composeEntitlements(self)
             try conf.store(tmpEnts)
             try Shell.signAppWith(executable, entitlements: tmpEnts)
+            InputMethodCache.clear(for: info.bundleIdentifier, afterSigning: true)
             try FileManager.default.removeItem(at: tmpEnts)
         } catch {
             print(error)
             Log.shared.error(error)
         }
+    }
+}
+
+// HIToolbox can reuse a list built before the sandbox allowed third-party input methods.
+private enum InputMethodCache {
+    static func clear(for bundleID: String, afterSigning: Bool) {
+        var path = [CChar](repeating: 0, count: Int(PATH_MAX))
+        let size = confstr(_CS_DARWIN_USER_CACHE_DIR, &path, path.count)
+        guard size > 0, size <= path.count, !bundleID.isEmpty, bundleID != ".", bundleID != "..",
+              !bundleID.contains("/"), !bundleID.contains("\0") else { return }
+        let directory = URL(fileURLWithPath: String(cString: path)).appendingPathComponent(bundleID)
+        let libraries = FileManager.default.urls(for: .libraryDirectory, in: [.localDomainMask, .userDomainMask])
+        clear(in: directory, libraries: libraries, afterSigning: afterSigning)
+    }
+
+    static func clear(in directory: URL, libraries: [URL], afterSigning: Bool) {
+        let folder = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard folder >= 0 else { return }
+        defer { close(folder) }
+
+        let cache = "com.apple.IntlDataCache.le"
+        let index = cache + ".kbdx"
+        if !afterSigning {
+            let descriptor = openat(folder, index, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+            guard descriptor >= 0 else { return }
+            let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            let data: Data
+            do {
+                data = try file.readToEnd() ?? Data()
+            } catch {
+                return
+            }
+            var installed = false
+            for library in libraries {
+                let methods = library.appendingPathComponent("Input Methods")
+                guard let entries = try? FileManager.default.contentsOfDirectory(
+                    at: methods, includingPropertiesForKeys: [.isDirectoryKey]) else { continue }
+                for app in entries where app.pathExtension == "app" && app.hasDirectoryPath {
+                    installed = true
+                    // A generic Library/Input Methods/ match also finds /System/Library entries.
+                    if data.range(of: Data(app.path.utf8)) != nil { return }
+                }
+            }
+            guard installed else { return }
+        }
+        unlinkat(folder, cache, 0)
+        unlinkat(folder, index, 0)
     }
 }
 
